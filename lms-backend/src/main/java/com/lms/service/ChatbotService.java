@@ -172,12 +172,22 @@ public class ChatbotService {
 
         // Enrolled courses
         List<Enrollment> enrollments = enrollmentRepository.findByStudentId(user.getId());
+        List<Course> enrolledCourses = enrollments.stream()
+                .map(e -> {
+                    try {
+                        return courseRepository.findById(e.getCourse().getId()).orElse(null);
+                    } catch (Exception ex) {
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .toList();
+
         sb.append("\n--- Enrolled Courses ---\n");
-        if (enrollments.isEmpty()) {
+        if (enrolledCourses.isEmpty()) {
             sb.append("No courses enrolled.\n");
         } else {
-            for (Enrollment e : enrollments) {
-                Course c = e.getCourse();
+            for (Course c : enrolledCourses) {
                 sb.append("• ").append(c.getTitle())
                   .append(" (by ").append(c.getInstructor() != null ? c.getInstructor().getName() : "TBA").append(")\n");
             }
@@ -186,12 +196,12 @@ public class ChatbotService {
         // Quizzes for enrolled courses
         sb.append("\n--- Quizzes ---\n");
         boolean hasQuizzes = false;
-        for (Enrollment e : enrollments) {
-            List<Quiz> quizzes = quizRepository.findByCourseId(e.getCourse().getId());
+        for (Course c : enrolledCourses) {
+            List<Quiz> quizzes = quizRepository.findByCourseId(c.getId());
             for (Quiz q : quizzes) {
                 hasQuizzes = true;
                 sb.append("• ").append(q.getTitle())
-                  .append(" (Course: ").append(e.getCourse().getTitle()).append(")")
+                  .append(" (Course: ").append(c.getTitle()).append(")")
                   .append(" | Marks: ").append(q.getTotalMarks() != null ? q.getTotalMarks() : "-")
                   .append(" | Deadline: ").append(q.getDeadline() != null ? q.getDeadline() : "Not set").append("\n");
             }
@@ -201,12 +211,12 @@ public class ChatbotService {
         // Assignments for enrolled courses
         sb.append("\n--- Assignments ---\n");
         boolean hasAssignments = false;
-        for (Enrollment e : enrollments) {
-            List<Assignment> assignments = assignmentRepository.findByCourseId(e.getCourse().getId());
+        for (Course c : enrolledCourses) {
+            List<Assignment> assignments = assignmentRepository.findByCourseId(c.getId());
             for (Assignment a : assignments) {
                 hasAssignments = true;
                 sb.append("• ").append(a.getTitle())
-                  .append(" (Course: ").append(e.getCourse().getTitle()).append(")")
+                  .append(" (Course: ").append(c.getTitle()).append(")")
                   .append(" | Marks: ").append(a.getTotalMarks() != null ? a.getTotalMarks() : "-")
                   .append(" | Deadline: ").append(a.getDeadline() != null ? a.getDeadline() : "Not set").append("\n");
             }
