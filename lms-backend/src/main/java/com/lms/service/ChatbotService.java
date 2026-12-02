@@ -62,8 +62,14 @@ public class ChatbotService {
 
         try {
             return callGroq(systemPrompt, userMessage, conversationHistory);
+        } catch (org.springframework.web.client.HttpClientErrorException.TooManyRequests e) {
+            log.warn("Groq rate limit hit: {}", e.getMessage());
+            return "The AI assistant is busy right now (rate limit reached). Please wait 10-15 seconds and try again.";
         } catch (Exception e) {
             log.error("Groq API call failed: {}", e.getMessage());
+            if (e.getMessage() != null && e.getMessage().contains("429")) {
+                return "The AI assistant is busy right now (rate limit reached). Please wait 10-15 seconds and try again.";
+            }
             return "The AI assistant is temporarily unavailable. Please check your Groq API key and network connection, then try again.";
         }
     }
@@ -76,10 +82,9 @@ public class ChatbotService {
         sb.append("Current day: ").append(LocalDate.now().getDayOfWeek().name()).append("\n\n");
 
         sb.append("=== CRITICAL INSTRUCTIONS ===\n");
-        sb.append("YOU MUST ONLY USE THE DATA PROVIDED BELOW TO ANSWER QUESTIONS.\n");
-        sb.append("DO NOT FABRICATE, GUESS, OR INVENT ANY DATA THAT IS NOT EXPLICITLY LISTED BELOW.\n");
-        sb.append("If a question asks for information NOT present in the data below, respond EXACTLY with: 'I don't have that information in the system right now.'\n");
-        sb.append("NEVER make up names, numbers, emails, marks, or any other details.\n\n");
+        sb.append("For any LMS-specific data (students, faculty, courses, marks, timetable, events, announcements), ONLY USE THE DATA PROVIDED BELOW. NEVER fabricate, guess, or invent LMS records.\n");
+        sb.append("If asked for LMS data NOT present below, respond with: 'I don't have that information in the system right now.'\n");
+        sb.append("For general academic, study, math, or programming questions, you may answer helpfully and concisely as an academic tutor.\n\n");
 
         sb.append("=== CURRENT USER ===\n");
         sb.append("Name: ").append(user.getName()).append("\n");
@@ -442,7 +447,7 @@ public class ChatbotService {
         messages.add(Map.of("role", "system", "content", systemPrompt));
 
         if (conversationHistory != null) {
-            int start = Math.max(0, conversationHistory.size() - 20);
+            int start = Math.max(0, conversationHistory.size() - 6);
             for (Map<String, String> msg : conversationHistory.subList(start, conversationHistory.size())) {
                 String role = msg.get("role");
                 String content = msg.get("content");
@@ -459,7 +464,7 @@ public class ChatbotService {
         requestBody.put("messages", messages);
         requestBody.put("temperature", 0.3);
         requestBody.put("top_p", 0.9);
-        requestBody.put("max_tokens", 2048);
+        requestBody.put("max_tokens", 1024);
 
         String cleanKey = groqApiKey.trim();
         if (cleanKey.startsWith("Bearer ")) {
