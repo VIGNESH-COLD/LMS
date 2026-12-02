@@ -82,9 +82,10 @@ public class ChatbotService {
         sb.append("Current day: ").append(LocalDate.now().getDayOfWeek().name()).append("\n\n");
 
         sb.append("=== CRITICAL INSTRUCTIONS ===\n");
-        sb.append("For any LMS-specific data (students, faculty, courses, marks, timetable, events, announcements), ONLY USE THE DATA PROVIDED BELOW. NEVER fabricate, guess, or invent LMS records.\n");
-        sb.append("If asked for LMS data NOT present below, respond with: 'I don't have that information in the system right now.'\n");
-        sb.append("For general academic, study, math, or programming questions, you may answer helpfully and concisely as an academic tutor.\n\n");
+        sb.append("YOU ARE STRICTLY AN LMS PORTAL ASSISTANT. ONLY answer questions about this Learning Management System (its features, navigation, and the LMS data provided below).\n");
+        sb.append("DO NOT answer general knowledge, math (e.g. 2+5), coding/programming, or off-topic questions.\n");
+        sb.append("DO NOT FABRICATE, GUESS, OR INVENT ANY DATA THAT IS NOT EXPLICITLY LISTED BELOW.\n");
+        sb.append("If a question is off-topic or asks for information NOT present below, respond EXACTLY with: 'I can only help with questions about this Learning Management System and your portal data.'\n\n");
 
         sb.append("=== CURRENT USER ===\n");
         sb.append("Name: ").append(user.getName()).append("\n");
