@@ -159,6 +159,7 @@ export const syllabusAPI = {
   getByCourse: (courseId) => api.get(`/syllabus/course/${courseId}`),
   getProgress: (courseId) => api.get(`/syllabus/course/${courseId}/progress`),
   create: (data) => api.post('/syllabus', data),
+  createBulk: (data) => api.post('/syllabus/bulk', data),
   toggleComplete: (id) => api.put(`/syllabus/${id}/toggle`),
   delete: (id) => api.delete(`/syllabus/${id}`),
 }

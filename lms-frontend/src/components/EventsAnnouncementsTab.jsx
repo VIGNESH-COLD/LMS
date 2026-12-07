@@ -1,17 +1,23 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useAuth } from '../context/AuthContext'
 import { eventAPI, announcementAPI } from '../services/api'
-import { Megaphone, Target, Trash2, PlusCircle, Calendar, MapPin } from 'lucide-react'
+import { Megaphone, Target, PlusCircle } from 'lucide-react'
+import { sortEventsUpcomingFirst } from '../utils/eventUtils'
+import AnnouncementCard from './AnnouncementCard'
+import EventCard from './EventCard'
 
 const EVENT_TYPES = ['EVENT', 'WORKSHOP', 'SEMINAR', 'EXAM', 'CULTURAL', 'SPORTS', 'HOLIDAY']
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH']
 const TARGET_ROLES = ['ALL', 'STUDENT', 'INSTRUCTOR']
 
 export default function EventsAnnouncementsTab() {
+  const { user } = useAuth()
   const [events, setEvents] = useState([])
   const [announcements, setAnnouncements] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState({ event: false, announcement: false })
   const [feedback, setFeedback] = useState({ type: '', text: '' })
+  const feedbackTimerRef = useRef(null)
 
   const [eventForm, setEventForm] = useState({
     title: '',
@@ -34,7 +40,7 @@ export default function EventsAnnouncementsTab() {
         eventAPI.getAll(),
         announcementAPI.getAll(),
       ])
-      setEvents(evRes.data || [])
+      setEvents(sortEventsUpcomingFirst(evRes.data || []))
       setAnnouncements(annRes.data || [])
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to load events and announcements.' })
@@ -43,21 +49,36 @@ export default function EventsAnnouncementsTab() {
     }
   }
 
-  useEffect(() => { loadData() }, [])
+  useEffect(() => {
+    loadData()
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current)
+      }
+    }
+  }, [])
 
   const showMessage = (type, text) => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current)
+    }
     setFeedback({ type, text })
-    setTimeout(() => setFeedback(prev => (prev.text === text ? { type: '', text: '' } : prev)), 4000)
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(prev => (prev.text === text ? { type: '', text: '' } : prev))
+    }, 4000)
   }
+
+  const canDelete = (item) =>
+    user?.role === 'ADMIN' || (item?.createdById != null && item.createdById === user?.id)
 
   const handleCreateAnnouncement = async (e) => {
     e.preventDefault()
     setSubmitting(prev => ({ ...prev, announcement: true }))
     try {
-      await announcementAPI.create(announcementForm)
+      const res = await announcementAPI.create(announcementForm)
+      setAnnouncements(prev => [res.data, ...prev])
       setAnnouncementForm({ title: '', content: '', priority: 'MEDIUM', targetRole: 'ALL' })
       showMessage('success', 'Announcement published.')
-      await loadData()
     } catch (err) {
       showMessage('error', err.response?.data?.error || 'Failed to publish announcement.')
     } finally {
@@ -79,10 +100,10 @@ export default function EventsAnnouncementsTab() {
     e.preventDefault()
     setSubmitting(prev => ({ ...prev, event: true }))
     try {
-      await eventAPI.create(eventForm)
+      const res = await eventAPI.create(eventForm)
+      setEvents(prev => sortEventsUpcomingFirst([...prev, res.data]))
       setEventForm({ title: '', description: '', eventDate: '', location: '', type: 'EVENT' })
       showMessage('success', 'Event created.')
-      await loadData()
     } catch (err) {
       showMessage('error', err.response?.data?.error || 'Failed to create event.')
     } finally {
@@ -100,11 +121,7 @@ export default function EventsAnnouncementsTab() {
     }
   }
 
-  const priorityBadge = (priority) => {
-    if (priority === 'HIGH') return 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-    if (priority === 'LOW') return 'bg-slate-500/10 text-slate-600 dark:text-slate-400'
-    return 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
-  }
+  const sortedEvents = sortEventsUpcomingFirst(events)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -192,32 +209,13 @@ export default function EventsAnnouncementsTab() {
             ) : (
               <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                 {announcements.map(a => (
-                  <div key={a.id} className="p-4 rounded-xl border-l-4 border-orange-500 bg-orange-50/30 dark:bg-orange-950/10 flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <h4 className="font-bold text-heading text-sm">{a.title}</h4>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${priorityBadge(a.priority)}`}>
-                          {a.priority || 'MEDIUM'}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                          {a.targetRole || 'ALL'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-sub mb-2 whitespace-pre-line">{a.content}</p>
-                      <p className="text-[10px] text-muted flex justify-between">
-                        <span>By {a.createdBy || 'Staff'}</span>
-                        <span>{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : ''}</span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAnnouncement(a.id)}
-                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition-colors flex-shrink-0"
-                      title="Delete announcement"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <AnnouncementCard
+                    key={a.id}
+                    announcement={a}
+                    canDelete={canDelete(a)}
+                    onDelete={handleDeleteAnnouncement}
+                    showTargetRole={true}
+                  />
                 ))}
               </div>
             )}
@@ -304,59 +302,15 @@ export default function EventsAnnouncementsTab() {
               <p className="text-sm text-sub italic">No events uploaded yet.</p>
             ) : (
               <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-                {events.map(ev => {
-                  const dateObj = ev.eventDate ? new Date(ev.eventDate) : null
-                  const isPast = dateObj && dateObj < new Date()
-                  return (
-                    <div key={ev.id} className="p-4 rounded-xl border-l-4 border-purple-500 bg-purple-50/30 dark:bg-purple-950/10 flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        {dateObj && (
-                          <div className="w-12 h-12 bg-white dark:bg-black/20 rounded-lg flex flex-col items-center justify-center border border-purple-100 dark:border-purple-500/20 flex-shrink-0">
-                            <span className="text-[10px] font-bold text-purple-600">
-                              {dateObj.toLocaleString('default', { month: 'short' }).toUpperCase()}
-                            </span>
-                            <span className="text-lg font-bold text-heading leading-none">{dateObj.getDate()}</span>
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="font-bold text-heading text-sm">{ev.title}</h4>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                              {ev.type || 'EVENT'}
-                            </span>
-                            {isPast && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-500/10 text-slate-500">
-                                Past
-                              </span>
-                            )}
-                          </div>
-                          {ev.description && <p className="text-xs text-sub mt-1 whitespace-pre-line">{ev.description}</p>}
-                          <div className="flex flex-wrap items-center gap-3 text-[10px] text-muted mt-2">
-                            {dateObj && (
-                              <span className="flex items-center gap-1">
-                                <Calendar className="w-3 h-3" /> {dateObj.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                              </span>
-                            )}
-                            {ev.location && (
-                              <span className="flex items-center gap-1">
-                                <MapPin className="w-3 h-3" /> {ev.location}
-                              </span>
-                            )}
-                            <span>By {ev.createdBy || 'Staff'}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEvent(ev.id)}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition-colors flex-shrink-0"
-                        title="Delete event"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )
-                })}
+                {sortedEvents.map(ev => (
+                  <EventCard
+                    key={ev.id}
+                    event={ev}
+                    canDelete={canDelete(ev)}
+                    onDelete={handleDeleteEvent}
+                    showStatusBadge={true}
+                  />
+                ))}
               </div>
             )}
           </div>

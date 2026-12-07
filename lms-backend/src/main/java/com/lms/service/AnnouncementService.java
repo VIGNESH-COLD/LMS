@@ -3,7 +3,6 @@ package com.lms.service;
 import com.lms.model.*;
 import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import java.util.*;
 
@@ -36,15 +35,15 @@ public class AnnouncementService {
         return announcementRepository.save(announcement);
     }
 
-    public void delete(Long id, Long userId) {
-        User requester = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public void delete(Long id, Long requesterId, boolean isAdmin) {
         Announcement announcement = announcementRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Announcement not found"));
-        boolean isOwner = announcement.getCreatedBy() != null && announcement.getCreatedBy().getId().equals(userId);
-        if (requester.getRole() != Role.ADMIN && !isOwner) {
-            throw new AccessDeniedException("Only admins or the creator can delete this announcement");
-        }
+        OwnershipGuard.requireAdminOrOwner(
+                announcement.getCreatedBy(),
+                requesterId,
+                isAdmin,
+                "Only admins or the creator can delete this announcement"
+        );
         announcementRepository.delete(announcement);
     }
 }

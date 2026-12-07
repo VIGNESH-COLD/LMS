@@ -36,7 +36,7 @@ public class CourseService {
                 .build();
 
         course = courseRepository.save(course);
-        return toCourseResponse(course);
+        return toCourseResponse(course, 0, 0, null);
     }
 
     public List<CourseResponse> getAllCourses() {
@@ -46,7 +46,10 @@ public class CourseService {
     public CourseResponse getCourseById(Long id) {
         Course course = courseRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Course not found"));
-        return toCourseResponseWithModules(course);
+        List<Module> modules = moduleRepository.findByCourseIdOrderByOrderIndexAsc(id);
+        List<ModuleResponse> moduleResponses = toModuleResponses(modules);
+        int studentCount = (int) enrollmentRepository.countByCourseId(id);
+        return toCourseResponse(course, moduleResponses.size(), studentCount, moduleResponses);
     }
 
     public List<CourseResponse> getCoursesByInstructor(Long instructorId) {
@@ -74,7 +77,7 @@ public class CourseService {
         if (request.getThumbnail() != null) course.setThumbnail(request.getThumbnail());
 
         course = courseRepository.save(course);
-        return toCourseResponse(course);
+        return toCourseResponses(List.of(course)).getFirst();
     }
 
     public void deleteCourse(Long id, Long instructorId) {
@@ -102,13 +105,11 @@ public class CourseService {
                 .build();
 
         module = moduleRepository.save(module);
-        return toModuleResponse(module);
+        return toModuleResponse(module, List.of());
     }
 
     public List<ModuleResponse> getModulesByCourse(Long courseId) {
-        return moduleRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream()
-                .map(this::toModuleResponse)
-                .collect(Collectors.toList());
+        return toModuleResponses(moduleRepository.findByCourseIdOrderByOrderIndexAsc(courseId));
     }
 
     public void deleteModule(Long moduleId, Long instructorId) {
@@ -154,35 +155,19 @@ public class CourseService {
         }
         List<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toList());
 
-        Map<Long, Integer> moduleCounts = moduleRepository.countByCourseIds(courseIds).stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> ((Number) row[1]).intValue(),
-                        Integer::sum
-                ));
-
-        Map<Long, Integer> studentCounts = enrollmentRepository.countByCourseIds(courseIds).stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> ((Number) row[1]).intValue(),
-                        Integer::sum
-                ));
+        Map<Long, Integer> moduleCounts = CourseCount.toIntMap(moduleRepository.countByCourseIds(courseIds));
+        Map<Long, Integer> studentCounts = CourseCount.toIntMap(enrollmentRepository.countByCourseIds(courseIds));
 
         return courses.stream()
-                .map(course -> CourseResponse.builder()
-                        .id(course.getId())
-                        .title(course.getTitle())
-                        .description(course.getDescription())
-                        .thumbnail(course.getThumbnail())
-                        .instructorName(course.getInstructor().getName())
-                        .instructorId(course.getInstructor().getId())
-                        .createdAt(course.getCreatedAt())
-                        .moduleCount(moduleCounts.getOrDefault(course.getId(), 0))
-                        .studentCount(studentCounts.getOrDefault(course.getId(), 0))
-                        .build())
+                .map(course -> toCourseResponse(
+                        course,
+                        moduleCounts.getOrDefault(course.getId(), 0),
+                        studentCounts.getOrDefault(course.getId(), 0),
+                        null))
                 .collect(Collectors.toList());
     }
-    private CourseResponse toCourseResponse(Course course) {
+
+    private CourseResponse toCourseResponse(Course course, int moduleCount, int studentCount, List<ModuleResponse> modules) {
         return CourseResponse.builder()
                 .id(course.getId())
                 .title(course.getTitle())
@@ -191,31 +176,38 @@ public class CourseService {
                 .instructorName(course.getInstructor().getName())
                 .instructorId(course.getInstructor().getId())
                 .createdAt(course.getCreatedAt())
-                .moduleCount(course.getModules() != null ? course.getModules().size() : 0)
-                .studentCount((int) enrollmentRepository.countByCourseId(course.getId()))
+                .moduleCount(moduleCount)
+                .studentCount(studentCount)
+                .modules(modules)
                 .build();
     }
 
-    private CourseResponse toCourseResponseWithModules(Course course) {
-        CourseResponse response = toCourseResponse(course);
-        if (course.getModules() != null) {
-            response.setModules(course.getModules().stream()
-                    .map(this::toModuleResponse)
-                    .collect(Collectors.toList()));
+    private List<ModuleResponse> toModuleResponses(List<Module> modules) {
+        if (modules == null || modules.isEmpty()) {
+            return Collections.emptyList();
         }
-        return response;
+        List<Long> moduleIds = modules.stream()
+                .map(Module::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, List<Material>> materialsByModule = moduleIds.isEmpty()
+                ? Map.of()
+                : materialRepository.findByModuleIdInOrderByIdAsc(moduleIds).stream()
+                        .collect(Collectors.groupingBy(m -> m.getModule().getId()));
+        return modules.stream()
+                .map(module -> toModuleResponse(module, materialsByModule.getOrDefault(module.getId(), List.of())))
+                .collect(Collectors.toList());
     }
 
-    private ModuleResponse toModuleResponse(Module module) {
+    private ModuleResponse toModuleResponse(Module module, List<Material> materials) {
         return ModuleResponse.builder()
                 .id(module.getId())
                 .title(module.getTitle())
                 .description(module.getDescription())
                 .orderIndex(module.getOrderIndex())
-                .materials(module.getMaterials() != null ?
-                        module.getMaterials().stream()
-                                .map(this::toMaterialResponse)
-                                .collect(Collectors.toList()) : List.of())
+                .materials(materials.stream()
+                        .map(this::toMaterialResponse)
+                        .collect(Collectors.toList()))
                 .build();
     }
 

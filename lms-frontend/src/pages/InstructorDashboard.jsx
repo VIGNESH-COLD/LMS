@@ -142,24 +142,26 @@ export default function FacultyDashboard() {
 
   const handleGenerateSyllabus = async () => {
     try {
-      if (!confirm('This will generate 45 tracking periods (5 Units x 9 Periods). Proceed?')) return;
-      setLoading(true);
-      const promises = [];
-      let globalIndex = 1;
+      if (!confirm('This will generate 45 tracking periods (5 Units x 9 Periods). Proceed?')) return
+      setLoading(true)
+      const items = []
+      let globalIndex = 1
       for (let u = 1; u <= 5; u++) {
         for (let p = 1; p <= 9; p++) {
-          promises.push(syllabusAPI.create({
-             courseId: selectedCourseId,
-             topic: `Unit ${u} - Period ${p}`,
-             description: 'Topic not specified yet',
-             orderIndex: globalIndex++
-          }));
+          items.push({
+            topic: `Unit ${u} - Period ${p}`,
+            description: 'Topic not specified yet',
+            orderIndex: globalIndex++,
+          })
         }
       }
-      await Promise.all(promises);
-      await loadCourseSpecificData(selectedCourseId);
-    } catch(err) { alert('Failed generating syllabus structure'); }
-    finally { setLoading(false); }
+      await syllabusAPI.createBulk({ courseId: Number(selectedCourseId), items })
+      await loadCourseSpecificData(selectedCourseId)
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed generating syllabus structure')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleUploadMaterial = async (e) => {
@@ -205,7 +207,7 @@ export default function FacultyDashboard() {
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-500"></div></div>
 
   return (
-    <div className="page-container">
+    <div className="max-w-7xl mx-auto">
       {/* Welcome */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
         <div>
@@ -353,7 +355,21 @@ export default function FacultyDashboard() {
                         <td className="p-4 text-sub text-center text-sm">{m.exam3 ?? '-'}</td>
                         <td className="p-4 text-sub text-center text-sm">{m.attendance ?? '-'}</td>
                         <td className="p-4 text-primary-500 dark:text-primary-400 font-bold text-center">{m.total}</td>
-                        <td className="p-4"><button onClick={() => { internalMarkAPI.delete(m.id); loadCourseSpecificData(selectedCourseId) }} className="text-red-400 hover:text-red-300 text-xs">Delete</button></td>
+                        <td className="p-4">
+                          <button
+                            onClick={async () => {
+                              try {
+                                await internalMarkAPI.delete(m.id)
+                                await loadCourseSpecificData(selectedCourseId)
+                              } catch (err) {
+                                alert(err.response?.data?.error || 'Failed to delete mark')
+                              }
+                            }}
+                            className="text-red-400 hover:text-red-300 text-xs"
+                          >
+                            Delete
+                          </button>
+                        </td>
                       </tr>
                     ))}
                     {marks.length === 0 && <tr><td colSpan="7" className="p-8 text-center text-sub">No marks uploaded for this course yet.</td></tr>}
@@ -431,7 +447,7 @@ export default function FacultyDashboard() {
                       </div>
                     </div>
                     <div className="flex items-center space-x-2 ml-4 flex-shrink-0">
-                      <a href={`/api/files/${m.storedFileName}`} target="_blank" rel="noreferrer" className="btn-secondary text-xs !py-1.5 !px-3">⬇ Download</a>
+                      <a href={courseMaterialAPI.getDownloadUrl(m.storedFileName)} target="_blank" rel="noreferrer" className="btn-secondary text-xs !py-1.5 !px-3">⬇ Download</a>
                       <button onClick={() => handleDeleteMaterial(m.id)} className="text-red-400 hover:text-red-300 text-xs opacity-0 group-hover:opacity-100 transition-opacity">Delete</button>
                     </div>
                   </div>
@@ -492,7 +508,19 @@ export default function FacultyDashboard() {
                       </div>
                     </div>
                     <div>
-                       <button onClick={() => { syllabusAPI.delete(item.id); loadCourseSpecificData(selectedCourseId) }} className="w-8 h-8 rounded bg-red-50 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-center transition-colors">&times;</button>
+                       <button
+                         onClick={async () => {
+                           try {
+                             await syllabusAPI.delete(item.id)
+                             await loadCourseSpecificData(selectedCourseId)
+                           } catch (err) {
+                             alert(err.response?.data?.error || 'Failed to delete syllabus item')
+                           }
+                         }}
+                         className="w-8 h-8 rounded bg-red-50 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-center transition-colors"
+                       >
+                         &times;
+                       </button>
                     </div>
                   </div>
                 ))}

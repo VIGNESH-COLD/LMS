@@ -213,12 +213,12 @@ export default function CoursePage() {
   }
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-500"></div></div>
-  if (!course) return <div className="page-container text-center"><p className="text-sub">Course not found</p></div>
+  if (!course) return <div className="max-w-7xl mx-auto text-center"><p className="text-sub">Course not found</p></div>
 
   const isOwner = isInstructor && course.instructorId === user?.id
 
   return (
-    <div className="page-container">
+    <div className="max-w-7xl mx-auto">
       {/* Header */}
       <div className="glass-card p-4 sm:p-8 mb-6 sm:mb-8 animate-fade-in">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">

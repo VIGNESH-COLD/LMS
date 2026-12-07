@@ -3,7 +3,6 @@ package com.lms.service;
 import com.lms.model.*;
 import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -38,15 +37,15 @@ public class EventService {
         return eventRepository.save(event);
     }
 
-    public void delete(Long id, Long userId) {
-        User requester = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+    public void delete(Long id, Long requesterId, boolean isAdmin) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found"));
-        boolean isOwner = event.getCreatedBy() != null && event.getCreatedBy().getId().equals(userId);
-        if (requester.getRole() != Role.ADMIN && !isOwner) {
-            throw new AccessDeniedException("Only admins or the creator can delete this event");
-        }
+        OwnershipGuard.requireAdminOrOwner(
+                event.getCreatedBy(),
+                requesterId,
+                isAdmin,
+                "Only admins or the creator can delete this event"
+        );
         eventRepository.delete(event);
     }
 }

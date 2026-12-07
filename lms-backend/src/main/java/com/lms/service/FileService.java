@@ -28,7 +28,7 @@ public class FileService {
             throw new IllegalArgumentException("Uploaded file cannot be empty");
         }
 
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path uploadPath = baseUploadPath();
         Files.createDirectories(uploadPath);
 
         String originalName = file.getOriginalFilename();
@@ -47,14 +47,8 @@ public class FileService {
         return storedName;
     }
 
-    public byte[] downloadFile(String fileName) throws IOException {
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Path filePath = resolveSafePath(uploadPath, fileName);
-        return Files.readAllBytes(filePath);
-    }
-
     public Resource loadFileAsResource(String fileName) throws IOException {
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path uploadPath = baseUploadPath();
         Path filePath = resolveSafePath(uploadPath, fileName);
         Resource resource = new UrlResource(filePath.toUri());
         if (!resource.exists() || !resource.isReadable()) {
@@ -64,9 +58,13 @@ public class FileService {
     }
 
     public void deleteFile(String fileName) throws IOException {
-        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path uploadPath = baseUploadPath();
         Path filePath = resolveSafePath(uploadPath, fileName);
         Files.deleteIfExists(filePath);
+    }
+
+    private Path baseUploadPath() {
+        return Paths.get(uploadDir).toAbsolutePath().normalize();
     }
 
     private Path resolveSafePath(Path baseDir, String fileName) {

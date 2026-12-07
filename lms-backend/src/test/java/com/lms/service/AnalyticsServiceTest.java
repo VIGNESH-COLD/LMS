@@ -54,9 +54,9 @@ class AnalyticsServiceTest {
 
         when(courseRepository.findByInstructorId(1L)).thenReturn(List.of(c1, c2));
         when(enrollmentRepository.countByCourseIds(List.of(10L, 20L)))
-                .thenReturn(List.of(new Object[]{10L, 25L}, new Object[]{20L, 15L}));
+                .thenReturn(List.of(courseCount(10L, 25L), courseCount(20L, 15L)));
         when(assignmentRepository.countByCourseIds(List.of(10L, 20L)))
-                .thenReturn(List.<Object[]>of(new Object[]{10L, 2L}));
+                .thenReturn(List.of(courseCount(10L, 2L)));
         when(quizRepository.findByCourseIdIn(List.of(10L, 20L))).thenReturn(List.of(q1));
         when(submissionRepository.findByQuizIdIn(List.of(100L))).thenReturn(List.of(s1, s2));
 
@@ -77,5 +77,19 @@ class AnalyticsServiceTest {
         verify(quizRepository, never()).findByCourseId(any());
         verify(assignmentRepository, never()).findByCourseId(any());
         verify(submissionRepository, never()).findByQuizId(any());
+    }
+
+    private static CourseCount courseCount(Long courseId, long count) {
+        return new CourseCount() {
+            @Override
+            public Long getCourseId() {
+                return courseId;
+            }
+
+            @Override
+            public long getCount() {
+                return count;
+            }
+        };
     }
 }

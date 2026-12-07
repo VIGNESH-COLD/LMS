@@ -1,5 +1,6 @@
 package com.lms.service;
 
+import com.lms.dto.BulkSyllabusRequest;
 import com.lms.model.*;
 import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,21 @@ public class SyllabusService {
                 .completed(false)
                 .build();
         return syllabusItemRepository.save(item);
+    }
+
+    public List<SyllabusItem> createBulk(BulkSyllabusRequest request) {
+        Course course = courseRepository.findById(request.courseId())
+                .orElseThrow(() -> new RuntimeException("Course not found"));
+        List<SyllabusItem> items = request.items().stream()
+                .map(input -> SyllabusItem.builder()
+                        .course(course)
+                        .topic(input.topic().trim())
+                        .description(input.description() != null ? input.description() : "")
+                        .orderIndex(input.orderIndex() != null ? input.orderIndex() : 0)
+                        .completed(false)
+                        .build())
+                .toList();
+        return syllabusItemRepository.saveAll(items);
     }
 
     public SyllabusItem toggleComplete(Long id) {

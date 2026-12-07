@@ -10,6 +10,6 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
     List<Assignment> findByCourseId(Long courseId);
     List<Assignment> findByCourseIdIn(List<Long> courseIds);
 
-    @Query("SELECT a.course.id, COUNT(a) FROM Assignment a WHERE a.course.id IN :courseIds GROUP BY a.course.id")
-    List<Object[]> countByCourseIds(@Param("courseIds") List<Long> courseIds);
+    @Query("SELECT a.course.id AS courseId, COUNT(a) AS count FROM Assignment a WHERE a.course.id IN :courseIds GROUP BY a.course.id")
+    List<CourseCount> countByCourseIds(@Param("courseIds") List<Long> courseIds);
 }

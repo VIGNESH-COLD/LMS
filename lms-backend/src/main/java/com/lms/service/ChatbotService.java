@@ -4,13 +4,10 @@ import com.lms.model.*;
 import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -21,6 +18,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @SuppressWarnings("null")
 public class ChatbotService {
+
+    private static final int MAX_ADMIN_USERS = 25;
 
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
@@ -33,24 +32,7 @@ public class ChatbotService {
     private final DepartmentRepository departmentRepository;
     private final QuizRepository quizRepository;
     private final AssignmentRepository assignmentRepository;
-
-    @Value("${app.groq.api-url:https://api.groq.com/openai/v1/chat/completions}")
-    private String groqApiUrl;
-
-    @Value("${app.groq.api-key:}")
-    private String groqApiKey;
-
-    @Value("${app.groq.model:openai/gpt-oss-120b}")
-    private String groqModel;
-
-    private final RestTemplate restTemplate = createRestTemplate();
-
-    private static RestTemplate createRestTemplate() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(10_000);
-        factory.setReadTimeout(30_000);
-        return new RestTemplate(factory);
-    }
+    private final GroqChatClient groqChatClient;
 
     public String chat(String email, String userMessage, List<Map<String, String>> conversationHistory) {
         if (userMessage == null || userMessage.isBlank()) {
@@ -63,14 +45,14 @@ public class ChatbotService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (groqApiKey == null || groqApiKey.isBlank() || groqApiKey.equals("YOUR_GROQ_API_KEY")) {
+        if (!groqChatClient.isConfigured()) {
             return "Groq API key is not configured. Please set GROQ_API_KEY or app.groq.api-key in application.properties.";
         }
 
         String systemPrompt = buildSystemPrompt(user);
 
         try {
-            return callGroq(systemPrompt, userMessage, conversationHistory);
+            return groqChatClient.chat(systemPrompt, userMessage, conversationHistory);
         } catch (org.springframework.web.client.HttpClientErrorException.TooManyRequests e) {
             log.warn("Groq rate limit hit: {}", e.getMessage());
             return "The AI assistant is busy right now (rate limit reached). Please wait 10-15 seconds and try again.";
@@ -206,35 +188,7 @@ public class ChatbotService {
         Map<Long, String> courseTitleById = enrolledCourses.stream()
                 .collect(Collectors.toMap(Course::getId, Course::getTitle, (a, b) -> a));
 
-        // Quizzes for enrolled courses
-        sb.append("\n--- Quizzes ---\n");
-        List<Quiz> allQuizzes = courseIds.isEmpty() ? List.of() : quizRepository.findByCourseIdIn(courseIds);
-        if (allQuizzes.isEmpty()) {
-            sb.append("No quizzes available.\n");
-        } else {
-            for (Quiz q : allQuizzes) {
-                String courseTitle = courseTitleById.getOrDefault(q.getCourse().getId(), "Unknown");
-                sb.append("• ").append(q.getTitle())
-                  .append(" (Course: ").append(courseTitle).append(")")
-                  .append(" | Marks: ").append(q.getTotalMarks() != null ? q.getTotalMarks() : "-")
-                  .append(" | Deadline: ").append(q.getDeadline() != null ? q.getDeadline() : "Not set").append("\n");
-            }
-        }
-
-        // Assignments for enrolled courses
-        sb.append("\n--- Assignments ---\n");
-        List<Assignment> allAssignments = courseIds.isEmpty() ? List.of() : assignmentRepository.findByCourseIdIn(courseIds);
-        if (allAssignments.isEmpty()) {
-            sb.append("No assignments available.\n");
-        } else {
-            for (Assignment a : allAssignments) {
-                String courseTitle = courseTitleById.getOrDefault(a.getCourse().getId(), "Unknown");
-                sb.append("• ").append(a.getTitle())
-                  .append(" (Course: ").append(courseTitle).append(")")
-                  .append(" | Marks: ").append(a.getTotalMarks() != null ? a.getTotalMarks() : "-")
-                  .append(" | Deadline: ").append(a.getDeadline() != null ? a.getDeadline() : "Not set").append("\n");
-            }
-        }
+        appendAssessments(sb, courseIds, courseTitleById, "No quizzes available.\n", "No assignments available.\n");
 
         // Internal marks
         List<InternalMark> marks = internalMarkRepository.findByStudentId(user.getId());
@@ -252,27 +206,10 @@ public class ChatbotService {
         }
 
         // Full Week Timetable
-        String today = LocalDate.now().getDayOfWeek().name();
-        sb.append("\n--- Full Week Timetable (Today is ").append(today).append(") ---\n");
         List<Timetable> allTimetables = (user.getSection() != null && user.getSemester() != null && user.getDepartment() != null)
                 ? timetableRepository.findByStudentSectionOrderByDayAndTime(user.getSection(), user.getSemester(), user.getDepartment())
                 : List.of();
-        if (allTimetables.isEmpty()) {
-            sb.append("No timetable available.\n");
-        } else {
-            String currentDay = "";
-            for (Timetable t : allTimetables) {
-                if (!t.getDayOfWeek().equals(currentDay)) {
-                    currentDay = t.getDayOfWeek();
-                    sb.append("\n[").append(currentDay);
-                    if (currentDay.equals(today)) sb.append(" - TODAY");
-                    sb.append("]\n");
-                }
-                sb.append("• ").append(t.getCourse() != null ? t.getCourse().getTitle() : "?")
-                  .append(" | ").append(t.getStartTime()).append("-").append(t.getEndTime())
-                  .append(" | Room: ").append(t.getRoom() != null ? t.getRoom() : "-").append("\n");
-            }
-        }
+        appendWeeklyTimetable(sb, "Full Week Timetable", allTimetables, "No timetable available.\n");
 
         // Achievements
         List<Achievement> achievements = achievementRepository.findByStudentIdOrderByAwardedAtDesc(user.getId());
@@ -296,12 +233,7 @@ public class ChatbotService {
                 .collect(Collectors.toMap(Course::getId, Course::getTitle, (a, b) -> a));
         Map<Long, Long> enrolledCountByCourse = courseIds.isEmpty()
                 ? Map.of()
-                : enrollmentRepository.countByCourseIds(courseIds).stream()
-                        .collect(Collectors.toMap(
-                                row -> (Long) row[0],
-                                row -> ((Number) row[1]).longValue(),
-                                Long::sum
-                        ));
+                : CourseCount.toLongMap(enrollmentRepository.countByCourseIds(courseIds));
 
         sb.append("\n--- My Courses ---\n");
         if (courses.isEmpty()) {
@@ -314,56 +246,11 @@ public class ChatbotService {
             }
         }
 
-        // Quizzes for instructor's courses
-        sb.append("\n--- Quizzes ---\n");
-        List<Quiz> allQuizzes = courseIds.isEmpty() ? List.of() : quizRepository.findByCourseIdIn(courseIds);
-        if (allQuizzes.isEmpty()) {
-            sb.append("No quizzes created.\n");
-        } else {
-            for (Quiz q : allQuizzes) {
-                String courseTitle = courseTitleById.getOrDefault(q.getCourse().getId(), "Unknown");
-                sb.append("• ").append(q.getTitle())
-                  .append(" (Course: ").append(courseTitle).append(")")
-                  .append(" | Marks: ").append(q.getTotalMarks() != null ? q.getTotalMarks() : "-")
-                  .append(" | Deadline: ").append(q.getDeadline() != null ? q.getDeadline() : "Not set").append("\n");
-            }
-        }
-
-        // Assignments for instructor's courses
-        sb.append("\n--- Assignments ---\n");
-        List<Assignment> allAssignments = courseIds.isEmpty() ? List.of() : assignmentRepository.findByCourseIdIn(courseIds);
-        if (allAssignments.isEmpty()) {
-            sb.append("No assignments created.\n");
-        } else {
-            for (Assignment a : allAssignments) {
-                String courseTitle = courseTitleById.getOrDefault(a.getCourse().getId(), "Unknown");
-                sb.append("• ").append(a.getTitle())
-                  .append(" (Course: ").append(courseTitle).append(")")
-                  .append(" | Marks: ").append(a.getTotalMarks() != null ? a.getTotalMarks() : "-")
-                  .append(" | Deadline: ").append(a.getDeadline() != null ? a.getDeadline() : "Not set").append("\n");
-            }
-        }
+        appendAssessments(sb, courseIds, courseTitleById, "No quizzes created.\n", "No assignments created.\n");
 
         // Full Week Timetable
-        String today = LocalDate.now().getDayOfWeek().name();
-        sb.append("\n--- Full Week Schedule (Today is ").append(today).append(") ---\n");
         List<Timetable> myTimetable = timetableRepository.findByInstructorIdOrderByDayAndTime(user.getId());
-        if (myTimetable.isEmpty()) {
-            sb.append("No classes scheduled.\n");
-        } else {
-            String currentDay = "";
-            for (Timetable t : myTimetable) {
-                if (!t.getDayOfWeek().equals(currentDay)) {
-                    currentDay = t.getDayOfWeek();
-                    sb.append("\n[").append(currentDay);
-                    if (currentDay.equals(today)) sb.append(" - TODAY");
-                    sb.append("]\n");
-                }
-                sb.append("• ").append(t.getCourse().getTitle())
-                  .append(" | ").append(t.getStartTime()).append("-").append(t.getEndTime())
-                  .append(" | Room: ").append(t.getRoom() != null ? t.getRoom() : "-").append("\n");
-            }
-        }
+        appendWeeklyTimetable(sb, "Full Week Schedule", myTimetable, "No classes scheduled.\n");
 
         appendEventsAndAnnouncements(sb, "INSTRUCTOR");
     }
@@ -397,17 +284,20 @@ public class ChatbotService {
         // Faculty list
         if (!faculty.isEmpty()) {
             sb.append("\n--- Faculty Members ---\n");
-            for (User f : faculty) {
+            for (User f : faculty.stream().limit(MAX_ADMIN_USERS).toList()) {
                 sb.append("• Name: ").append(f.getName())
                   .append(" | Email: ").append(f.getEmail())
                   .append(" | Dept: ").append(f.getDepartment() != null ? f.getDepartment() : "-").append("\n");
+            }
+            if (faculty.size() > MAX_ADMIN_USERS) {
+                sb.append("... and ").append(faculty.size() - MAX_ADMIN_USERS).append(" more\n");
             }
         }
 
         // Student list
         if (!students.isEmpty()) {
             sb.append("\n--- Registered Students ---\n");
-            for (User s : students) {
+            for (User s : students.stream().limit(MAX_ADMIN_USERS).toList()) {
                 sb.append("• Name: ").append(s.getName())
                   .append(" | Email: ").append(s.getEmail())
                   .append(" | Roll: ").append(s.getRollNumber() != null ? s.getRollNumber() : "N/A")
@@ -416,19 +306,80 @@ public class ChatbotService {
                   .append(" | Sem: ").append(s.getSemester() != null ? s.getSemester() : "N/A")
                   .append(" | Sec: ").append(s.getSection() != null ? s.getSection() : "N/A").append("\n");
             }
+            if (students.size() > MAX_ADMIN_USERS) {
+                sb.append("... and ").append(students.size() - MAX_ADMIN_USERS).append(" more\n");
+            }
         }
 
         appendEventsAndAnnouncements(sb, "ALL");
     }
 
+    private void appendAssessments(StringBuilder sb,
+                                   List<Long> courseIds,
+                                   Map<Long, String> courseTitleById,
+                                   String emptyQuizMessage,
+                                   String emptyAssignmentMessage) {
+        sb.append("\n--- Quizzes ---\n");
+        List<Quiz> allQuizzes = courseIds.isEmpty() ? List.of() : quizRepository.findByCourseIdIn(courseIds);
+        if (allQuizzes.isEmpty()) {
+            sb.append(emptyQuizMessage);
+        } else {
+            for (Quiz q : allQuizzes) {
+                String courseTitle = q.getCourse() != null
+                        ? courseTitleById.getOrDefault(q.getCourse().getId(), "Unknown")
+                        : "Unknown";
+                sb.append("• ").append(q.getTitle())
+                  .append(" (Course: ").append(courseTitle).append(")")
+                  .append(" | Marks: ").append(q.getTotalMarks() != null ? q.getTotalMarks() : "-")
+                  .append(" | Deadline: ").append(q.getDeadline() != null ? q.getDeadline() : "Not set").append("\n");
+            }
+        }
+
+        sb.append("\n--- Assignments ---\n");
+        List<Assignment> allAssignments = courseIds.isEmpty() ? List.of() : assignmentRepository.findByCourseIdIn(courseIds);
+        if (allAssignments.isEmpty()) {
+            sb.append(emptyAssignmentMessage);
+        } else {
+            for (Assignment a : allAssignments) {
+                String courseTitle = a.getCourse() != null
+                        ? courseTitleById.getOrDefault(a.getCourse().getId(), "Unknown")
+                        : "Unknown";
+                sb.append("• ").append(a.getTitle())
+                  .append(" (Course: ").append(courseTitle).append(")")
+                  .append(" | Marks: ").append(a.getTotalMarks() != null ? a.getTotalMarks() : "-")
+                  .append(" | Deadline: ").append(a.getDeadline() != null ? a.getDeadline() : "Not set").append("\n");
+            }
+        }
+    }
+
+    private void appendWeeklyTimetable(StringBuilder sb,
+                                       String heading,
+                                       List<Timetable> timetables,
+                                       String emptyMessage) {
+        String today = LocalDate.now().getDayOfWeek().name();
+        sb.append("\n--- ").append(heading).append(" (Today is ").append(today).append(") ---\n");
+        if (timetables.isEmpty()) {
+            sb.append(emptyMessage);
+        } else {
+            String currentDay = "";
+            for (Timetable t : timetables) {
+                String day = t.getDayOfWeek() != null ? t.getDayOfWeek() : "";
+                if (!day.equals(currentDay)) {
+                    currentDay = day;
+                    sb.append("\n[").append(currentDay);
+                    if (currentDay.equals(today)) sb.append(" - TODAY");
+                    sb.append("]\n");
+                }
+                sb.append("• ").append(t.getCourse() != null ? t.getCourse().getTitle() : "?")
+                  .append(" | ").append(t.getStartTime()).append("-").append(t.getEndTime())
+                  .append(" | Room: ").append(t.getRoom() != null ? t.getRoom() : "-").append("\n");
+            }
+        }
+    }
+
     private void appendEventsAndAnnouncements(StringBuilder sb, String role) {
-        // Events
-        List<Event> events = eventRepository.findAll().stream()
-                .sorted((a, b) -> {
-                    if (a.getEventDate() == null || b.getEventDate() == null) return 0;
-                    return b.getEventDate().compareTo(a.getEventDate());
-                })
-                .limit(5).toList();
+        // Upcoming Events
+        List<Event> events = eventRepository.findTop5ByEventDateAfterOrderByEventDateAsc(LocalDateTime.now());
         if (!events.isEmpty()) {
             sb.append("\n--- Upcoming Events ---\n");
             for (Event e : events) {
@@ -437,71 +388,18 @@ public class ChatbotService {
             }
         }
 
-        // Announcements
-        List<Announcement> announcements = announcementRepository.findAll().stream()
-                .sorted((a, b) -> {
-                    if (a.getCreatedAt() == null || b.getCreatedAt() == null) return 0;
-                    return b.getCreatedAt().compareTo(a.getCreatedAt());
-                })
-                .limit(5).toList();
+        // Role-filtered Announcements
+        List<Announcement> announcements = ("ALL".equals(role)
+                ? announcementRepository.findAllByOrderByCreatedAtDesc()
+                : announcementRepository.findByTargetRoleOrTargetRoleOrderByCreatedAtDesc(role, "ALL"))
+                .stream()
+                .limit(5)
+                .toList();
         if (!announcements.isEmpty()) {
             sb.append("\n--- Recent Announcements ---\n");
             for (Announcement a : announcements) {
                 sb.append("• ").append(a.getTitle()).append(": ").append(a.getContent() != null ? a.getContent() : "").append("\n");
             }
-        }
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private String callGroq(String systemPrompt, String userMessage, List<Map<String, String>> conversationHistory) {
-        List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt));
-
-        if (conversationHistory != null) {
-            int start = Math.max(0, conversationHistory.size() - 6);
-            for (Map<String, String> msg : conversationHistory.subList(start, conversationHistory.size())) {
-                String role = msg.get("role");
-                String content = msg.get("content");
-                if (role != null && content != null && (role.equals("user") || role.equals("assistant"))) {
-                    messages.add(Map.of("role", role, "content", content));
-                }
-            }
-        }
-
-        messages.add(Map.of("role", "user", "content", userMessage));
-
-        Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", groqModel);
-        requestBody.put("messages", messages);
-        requestBody.put("temperature", 0.3);
-        requestBody.put("top_p", 0.9);
-        requestBody.put("max_tokens", 1024);
-
-        String cleanKey = groqApiKey.trim();
-        if (cleanKey.startsWith("Bearer ")) {
-            cleanKey = cleanKey.substring(7).trim();
-        }
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("User-Agent", "LMS-Backend/1.0");
-        headers.setBearerAuth(cleanKey);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
-
-        try {
-            ResponseEntity<Map> response = restTemplate.postForEntity(groqApiUrl, entity, Map.class);
-            if (response.getBody() != null && response.getBody().containsKey("choices")) {
-                List<Map<String, Object>> choices = (List<Map<String, Object>>) response.getBody().get("choices");
-                if (!choices.isEmpty()) {
-                    Map<String, Object> message = (Map<String, Object>) choices.get(0).get("message");
-                    return (String) message.get("content");
-                }
-            }
-            throw new RuntimeException("Unexpected response from Groq API");
-        } catch (org.springframework.web.client.RestClientResponseException e) {
-            log.error("Groq API HTTP Error: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new RuntimeException("Groq API error: " + e.getResponseBodyAsString(), e);
         }
     }
 }

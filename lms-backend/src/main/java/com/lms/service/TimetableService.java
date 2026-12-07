@@ -61,7 +61,9 @@ public class TimetableService {
                 .build();
                 
         if (sectionId != null) {
-            timetable.setSection(sectionRepository.findById(sectionId).orElse(null));
+            Section section = sectionRepository.findById(sectionId)
+                    .orElseThrow(() -> new IllegalArgumentException("Section not found"));
+            timetable.setSection(section);
         }
                 
         return timetableRepository.save(timetable);

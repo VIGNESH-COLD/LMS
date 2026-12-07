@@ -41,7 +41,7 @@ export default function ResultsPage() {
   const overallPct = totalMarks > 0 ? Math.round((totalScore / totalMarks) * 100) : 0
 
   return (
-    <div className="page-container">
+    <div className="max-w-7xl mx-auto">
       <div className="mb-8 animate-fade-in">
         <h1 className="text-3xl font-bold text-heading">Results & Analytics</h1>
         <p className="text-sub mt-1">Track your performance across all assessments</p>

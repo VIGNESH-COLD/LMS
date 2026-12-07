@@ -92,13 +92,13 @@ export default function QuizPage() {
   }
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-500"></div></div>
-  if (!quiz) return <div className="page-container text-center"><p className="text-sub">Quiz not found</p></div>
+  if (!quiz) return <div className="max-w-7xl mx-auto text-center"><p className="text-sub">Quiz not found</p></div>
 
   // Result view
   if (result) {
     const percentage = result.totalMarks > 0 ? Math.round((result.score / result.totalMarks) * 100) : 0
     return (
-      <div className="page-container max-w-2xl mx-auto">
+      <div className="max-w-2xl mx-auto">
         <div className="glass-card p-10 text-center animate-slide-up">
           <div className="mb-6 flex justify-center">
             {percentage >= 70 ? <Trophy className="w-16 h-16 text-amber-500" /> : percentage >= 50 ? <Award className="w-16 h-16 text-blue-500" /> : <BookOpen className="w-16 h-16 text-primary-500" />}
@@ -135,7 +135,7 @@ export default function QuizPage() {
   }
 
   return (
-    <div className="page-container max-w-3xl mx-auto">
+    <div className="max-w-3xl mx-auto">
       {/* Time's Up Modal */}
       {showTimesUp && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-[100] p-4">

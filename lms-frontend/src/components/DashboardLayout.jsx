@@ -72,6 +72,10 @@ export default function DashboardLayout({ children }) {
 
   const menuItems = getMenuItems()
   const categories = ['MAIN', 'MENU', 'SETTINGS']
+  const searchQuery = search.trim().toLowerCase()
+  const filteredMenuItems = searchQuery
+    ? menuItems.filter(i => i.label.toLowerCase().includes(searchQuery))
+    : menuItems
 
   return (
     <div className="flex min-h-screen overflow-x-hidden relative">
@@ -111,8 +115,10 @@ export default function DashboardLayout({ children }) {
           </div>
 
           <nav className="flex-1 space-y-6 overflow-y-auto custom-scrollbar">
-            {categories.map((cat) => {
-              const catItems = menuItems.filter(i => i.category === cat)
+            {filteredMenuItems.length === 0 ? (
+              <p className="px-3 py-2 text-xs text-gray-400 italic">No matching menu items</p>
+            ) : categories.map((cat) => {
+              const catItems = filteredMenuItems.filter(i => i.category === cat)
               if (catItems.length === 0) return null
               
               return (
@@ -122,7 +128,9 @@ export default function DashboardLayout({ children }) {
                      {cat}
                   </div>
                   {catItems.map((item) => {
-                    const isActive = location.pathname + location.search === item.path || (item.id === 'dashboard' && location.pathname === item.path);
+                    const isActive = item.id === 'dashboard'
+                      ? location.pathname === item.path && (!location.search || location.search === '?tab=dashboard')
+                      : location.pathname + location.search === item.path
                     return (
                       <Link
                         key={item.id}

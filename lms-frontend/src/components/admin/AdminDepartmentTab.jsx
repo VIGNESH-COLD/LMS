@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { structureAPI } from '../../services/api'
 import { Trash2 } from 'lucide-react'
 
-export default function AdminDepartmentTab({ showMsg }) {
-  const [departments, setDepartments] = useState([])
+export default function AdminDepartmentTab({ showMsg, departments: propDepartments, onDepartmentsChange }) {
+  const isControlled = propDepartments !== undefined
+  const [localDepartments, setLocalDepartments] = useState([])
+  const departments = isControlled ? propDepartments : localDepartments
   const [classes, setClasses] = useState([])
   const [sections, setSections] = useState([])
 
@@ -17,8 +19,12 @@ export default function AdminDepartmentTab({ showMsg }) {
 
   const loadDepartments = async () => {
     try {
-      const res = await structureAPI.getDepartments()
-      setDepartments(res.data)
+      if (onDepartmentsChange) {
+        await onDepartmentsChange()
+      } else {
+        const res = await structureAPI.getDepartments()
+        setLocalDepartments(res.data)
+      }
     } catch (e) { console.error(e) }
   }
 
@@ -36,7 +42,9 @@ export default function AdminDepartmentTab({ showMsg }) {
     } catch (e) { console.error(e) }
   }
 
-  useEffect(() => { loadDepartments() }, [])
+  useEffect(() => {
+    if (!isControlled) loadDepartments()
+  }, [isControlled])
 
   useEffect(() => {
     if (selectedDept) loadClasses(selectedDept)

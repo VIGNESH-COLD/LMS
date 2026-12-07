@@ -62,4 +62,17 @@ class TimetableServiceTest {
         assertEquals(1, result.size());
         verify(timetableRepository, never()).findAll();
     }
+
+    @Test
+    void create_missingSection_throwsIllegalArgumentException() {
+        Course course = Course.builder().id(1L).title("OS").build();
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(course));
+        when(sectionRepository.findById(999L)).thenReturn(Optional.empty());
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> timetableService.create(1L, "MONDAY", "09:00", "10:00", "101", "Main", 999L));
+
+        assertEquals("Section not found", ex.getMessage());
+        verify(timetableRepository, never()).save(any());
+    }
 }

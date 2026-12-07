@@ -9,6 +9,6 @@ import java.util.List;
 public interface ModuleRepository extends JpaRepository<Module, Long> {
     List<Module> findByCourseIdOrderByOrderIndexAsc(Long courseId);
 
-    @Query("SELECT m.course.id, COUNT(m) FROM Module m WHERE m.course.id IN :courseIds GROUP BY m.course.id")
-    List<Object[]> countByCourseIds(@Param("courseIds") List<Long> courseIds);
+    @Query("SELECT m.course.id AS courseId, COUNT(m) AS count FROM Module m WHERE m.course.id IN :courseIds GROUP BY m.course.id")
+    List<CourseCount> countByCourseIds(@Param("courseIds") List<Long> courseIds);
 }

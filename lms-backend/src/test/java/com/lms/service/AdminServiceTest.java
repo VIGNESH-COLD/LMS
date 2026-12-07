@@ -48,8 +48,8 @@ class AdminServiceTest {
     @Test
     void bulkEnrollStudents_skipsExistingAndDuplicates_andSavesBatch() {
         Course course = Course.builder().id(1L).title("Java").build();
-        User s2 = User.builder().id(2L).name("Student 2").build();
-        User s3 = User.builder().id(3L).name("Student 3").build();
+        User s2 = User.builder().id(2L).name("Student 2").role(Role.STUDENT).build();
+        User s3 = User.builder().id(3L).name("Student 3").role(Role.STUDENT).build();
 
         when(courseRepository.findById(1L)).thenReturn(Optional.of(course));
         when(enrollmentRepository.findStudentIdsByCourseId(1L)).thenReturn(List.of(1L));
@@ -61,6 +61,25 @@ class AdminServiceTest {
         ArgumentCaptor<List<Enrollment>> captor = ArgumentCaptor.forClass(List.class);
         verify(enrollmentRepository).saveAll(captor.capture());
         assertEquals(2, captor.getValue().size());
+    }
+
+    @Test
+    void bulkEnrollStudents_skipsNonStudents() {
+        Course course = Course.builder().id(1L).title("Java").build();
+        User student = User.builder().id(2L).name("Student 2").role(Role.STUDENT).build();
+        User instructor = User.builder().id(3L).name("Prof 3").role(Role.INSTRUCTOR).build();
+
+        when(courseRepository.findById(1L)).thenReturn(Optional.of(course));
+        when(enrollmentRepository.findStudentIdsByCourseId(1L)).thenReturn(List.of());
+        when(userRepository.findAllById(List.of(2L, 3L))).thenReturn(List.of(student, instructor));
+
+        adminService.bulkEnrollStudents(1L, List.of(2L, 3L));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Enrollment>> captor = ArgumentCaptor.forClass(List.class);
+        verify(enrollmentRepository).saveAll(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertEquals(2L, captor.getValue().get(0).getStudent().getId());
     }
 
     @Test

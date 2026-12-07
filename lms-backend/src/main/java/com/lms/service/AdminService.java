@@ -105,7 +105,12 @@ public class AdminService {
             return;
         }
 
-        List<User> students = userRepository.findAllById(toEnrollIds);
+        List<User> students = userRepository.findAllById(toEnrollIds).stream()
+                .filter(u -> u.getRole() == Role.STUDENT)
+                .toList();
+        if (students.isEmpty()) {
+            return;
+        }
         List<Enrollment> enrollments = new ArrayList<>(students.size());
         for (User student : students) {
             enrollments.add(Enrollment.builder()

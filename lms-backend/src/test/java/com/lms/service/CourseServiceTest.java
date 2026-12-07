@@ -37,9 +37,9 @@ class CourseServiceTest {
 
         when(courseRepository.findAll()).thenReturn(List.of(c1, c2));
         when(moduleRepository.countByCourseIds(List.of(1L, 2L)))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, 4L}));
+                .thenReturn(List.of(courseCount(1L, 4L)));
         when(enrollmentRepository.countByCourseIds(List.of(1L, 2L)))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, 25L}, new Object[]{2L, 12L}));
+                .thenReturn(List.of(courseCount(1L, 25L), courseCount(2L, 12L)));
 
         List<CourseResponse> result = courseService.getAllCourses();
 
@@ -75,9 +75,9 @@ class CourseServiceTest {
 
         when(enrollmentRepository.findByStudentIdWithCourse(7L)).thenReturn(List.of(e1, eNull));
         when(moduleRepository.countByCourseIds(List.of(5L)))
-                .thenReturn(List.<Object[]>of(new Object[]{5L, 3L}));
+                .thenReturn(List.of(courseCount(5L, 3L)));
         when(enrollmentRepository.countByCourseIds(List.of(5L)))
-                .thenReturn(List.<Object[]>of(new Object[]{5L, 40L}));
+                .thenReturn(List.of(courseCount(5L, 40L)));
 
         List<CourseResponse> result = courseService.getEnrolledCourses(7L);
 
@@ -85,5 +85,19 @@ class CourseServiceTest {
         assertEquals("OS", result.get(0).getTitle());
         assertEquals(3, result.get(0).getModuleCount());
         assertEquals(40, result.get(0).getStudentCount());
+    }
+
+    private static CourseCount courseCount(Long courseId, long count) {
+        return new CourseCount() {
+            @Override
+            public Long getCourseId() {
+                return courseId;
+            }
+
+            @Override
+            public long getCount() {
+                return count;
+            }
+        };
     }
 }

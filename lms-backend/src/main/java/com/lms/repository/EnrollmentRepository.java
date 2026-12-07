@@ -15,8 +15,8 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     boolean existsByStudentIdAndCourseId(Long studentId, Long courseId);
     long countByCourseId(Long courseId);
 
-    @Query("SELECT e.course.id, COUNT(e) FROM Enrollment e WHERE e.course.id IN :courseIds GROUP BY e.course.id")
-    List<Object[]> countByCourseIds(@Param("courseIds") List<Long> courseIds);
+    @Query("SELECT e.course.id AS courseId, COUNT(e) AS count FROM Enrollment e WHERE e.course.id IN :courseIds GROUP BY e.course.id")
+    List<CourseCount> countByCourseIds(@Param("courseIds") List<Long> courseIds);
 
     @Query("SELECT e.student.id FROM Enrollment e WHERE e.course.id = :courseId")
     List<Long> findStudentIdsByCourseId(@Param("courseId") Long courseId);

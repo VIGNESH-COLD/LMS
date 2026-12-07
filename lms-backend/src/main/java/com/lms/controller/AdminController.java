@@ -1,8 +1,10 @@
 package com.lms.controller;
 
+import com.lms.dto.BulkEnrollRequest;
 import com.lms.dto.RegisterRequest;
 import com.lms.model.*;
 import com.lms.service.AdminService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -56,12 +58,9 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("message", "Course allocated"));
     }
 
-    @SuppressWarnings("unchecked")
     @PostMapping("/enroll-bulk")
-    public ResponseEntity<?> enrollBulk(@RequestBody Map<String, Object> req) {
-        Long courseId = Long.valueOf(req.get("courseId").toString());
-        List<Integer> studentIds = (List<Integer>) req.get("studentIds");
-        adminService.bulkEnrollStudents(courseId, studentIds.stream().map(Integer::longValue).toList());
+    public ResponseEntity<?> enrollBulk(@Valid @RequestBody BulkEnrollRequest req) {
+        adminService.bulkEnrollStudents(req.courseId(), req.studentIds());
         return ResponseEntity.ok(Map.of("message", "Students enrolled successfully"));
     }
 

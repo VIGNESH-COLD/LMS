@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -36,38 +37,27 @@ public class FileController {
     public ResponseEntity<Resource> download(@PathVariable String fileName) {
         try {
             Resource resource = fileService.loadFileAsResource(fileName);
-            String lower = fileName.toLowerCase();
-            String contentType = "application/octet-stream";
-            String disposition = "attachment";
-
-            if (lower.endsWith(".pdf")) {
-                contentType = "application/pdf";
-                disposition = "inline";
-            } else if (lower.endsWith(".png")) {
-                contentType = "image/png";
-                disposition = "inline";
-            } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
-                contentType = "image/jpeg";
-                disposition = "inline";
-            } else if (lower.endsWith(".gif")) {
-                contentType = "image/gif";
-                disposition = "inline";
-            } else if (lower.endsWith(".webp")) {
-                contentType = "image/webp";
-                disposition = "inline";
-            }
+            MediaType mediaType = MediaTypeFactory.getMediaType(resource)
+                    .orElse(MediaType.APPLICATION_OCTET_STREAM);
+            boolean inline = MediaType.APPLICATION_PDF.equals(mediaType)
+                    || "image".equalsIgnoreCase(mediaType.getType());
+            String disposition = inline ? "inline" : "attachment";
 
             String safeFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
             return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(contentType))
+                    .contentType(mediaType)
                     .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePrivate())
                     .header("X-Content-Type-Options", "nosniff")
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + safeFileName + "\"")
                     .body(resource);
-        } catch (IllegalArgumentException | SecurityException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
-        } catch (IOException e) {
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        } catch (NoSuchFileException e) {
             return ResponseEntity.notFound().build();
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
 }

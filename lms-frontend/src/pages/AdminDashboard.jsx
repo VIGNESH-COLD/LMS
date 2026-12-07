@@ -1,7 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import { adminAPI, courseAPI, timetableAPI, syllabusAPI, internalMarkAPI, achievementAPI, announcementAPI, eventAPI, semesterCalendarAPI, assignmentAPI, structureAPI } from '../services/api'
+import { adminAPI, courseAPI, syllabusAPI, internalMarkAPI, structureAPI } from '../services/api'
 import ChangePassword from '../components/ChangePassword'
 import AdminTimetableTab from '../components/admin/AdminTimetableTab'
 import AdminDepartmentTab from '../components/admin/AdminDepartmentTab'
@@ -11,24 +10,21 @@ import { GraduationCap, Users, Building2, BookOpen, BarChart2, Target, CheckCirc
 // ─────────────────── HARD-CODED DATA ───────────────────
 const YEARS = [1, 2, 3, 4]
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
-const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
-const DESIGNATIONS = ['Professor', 'Associate Professor', 'Assistant Professor', 'HOD', 'Lecturer']
 
 export default function AdminDashboard() {
-  const { user } = useAuth()
   const location = useLocation()
   const searchParams = new URLSearchParams(location.search)
   const activeTab = searchParams.get('tab') || 'dashboard'
 
   const [users, setUsers] = useState([])
   const [courses, setCourses] = useState([])
-  const [timetables, setTimetables] = useState([])
   const [stats, setStats] = useState({})
   const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const msgTimerRef = useRef(null)
 
   // Filters
   const [deptFilter, setDeptFilter] = useState('')
@@ -41,53 +37,91 @@ export default function AdminDashboard() {
 
   // Forms
   const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: 'INSTRUCTOR', department: '', section: '', rollNumber: '', year: '', semester: '', phoneNumber: '' })
-  const [ttForm, setTtForm] = useState({ courseId: '', dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '10:00', room: '', building: '' })
   const [allocForm, setAllocForm] = useState({ courseId: '', instructorId: '' })
 
-  useEffect(() => { loadData() }, [activeTab])
+  useEffect(() => {
+    resetUserForm()
+    setDeptFilter('')
+    setYearFilter('')
+    setSemFilter('')
+    setSectionFilter('')
+    setSearchFaculty('')
+    setSearchStudent('')
+    setEnrollCourseId('')
+    loadData()
+  }, [activeTab])
+
+  useEffect(() => {
+    return () => {
+      if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    }
+  }, [])
+
+  const loadDepartments = async () => {
+    try {
+      const res = await structureAPI.getDepartments()
+      setDepartments(res.data || [])
+    } catch (err) {
+      console.error(err)
+    }
+  }
 
   const loadData = async () => {
     if (activeTab === 'settings' || activeTab === 'events') return
     setLoading(true)
     try {
-      const deptPromise = departments.length === 0 ? structureAPI.getDepartments() : Promise.resolve(null)
-
       if (activeTab === 'dashboard') {
-        const [deptsRes, s] = await Promise.all([deptPromise, adminAPI.getStats()])
-        if (deptsRes) setDepartments(deptsRes.data)
-        setStats(s.data)
+        const [deptsRes, s, u] = await Promise.all([
+          structureAPI.getDepartments(),
+          adminAPI.getStats(),
+          adminAPI.getAllUsers(),
+        ])
+        setDepartments(deptsRes.data || [])
+        setStats(s.data || {})
+        setUsers(u.data || [])
       } else if (activeTab === 'departments') {
-        const [deptsRes, u, c] = await Promise.all([structureAPI.getDepartments(), adminAPI.getAllUsers(), courseAPI.getAll()])
-        setDepartments(deptsRes.data)
-        setUsers(u.data)
-        setCourses(c.data)
+        const deptsRes = await structureAPI.getDepartments()
+        setDepartments(deptsRes.data || [])
       } else if (activeTab === 'faculty') {
-        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getUsersByRole('INSTRUCTOR'), courseAPI.getAll()])
-        if (deptsRes) setDepartments(deptsRes.data)
-        setUsers(u.data)
-        setCourses(c.data)
+        const [deptsRes, u, c] = await Promise.all([
+          structureAPI.getDepartments(),
+          adminAPI.getUsersByRole('INSTRUCTOR'),
+          courseAPI.getAll(),
+        ])
+        setDepartments(deptsRes.data || [])
+        setUsers(u.data || [])
+        setCourses(c.data || [])
       } else if (activeTab === 'students') {
-        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getUsersByRole('STUDENT'), courseAPI.getAll()])
-        if (deptsRes) setDepartments(deptsRes.data)
-        setUsers(u.data)
-        setCourses(c.data)
+        const [deptsRes, u, c] = await Promise.all([
+          structureAPI.getDepartments(),
+          adminAPI.getUsersByRole('STUDENT'),
+          courseAPI.getAll(),
+        ])
+        setDepartments(deptsRes.data || [])
+        setUsers(u.data || [])
+        setCourses(c.data || [])
       } else if (activeTab === 'timetable') {
-        const [deptsRes, t, c, u] = await Promise.all([deptPromise, timetableAPI.getAll(), courseAPI.getAll(), adminAPI.getUsersByRole('INSTRUCTOR')])
-        if (deptsRes) setDepartments(deptsRes.data)
-        setTimetables(t.data)
-        setCourses(c.data)
-        setUsers(u.data)
+        const c = await courseAPI.getAll()
+        setCourses(c.data || [])
       } else if (activeTab === 'tracking') {
-        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getAllUsers(), courseAPI.getAll()])
-        if (deptsRes) setDepartments(deptsRes.data)
-        setUsers(u.data)
-        setCourses(c.data)
+        const [deptsRes, u, c] = await Promise.all([
+          structureAPI.getDepartments(),
+          adminAPI.getAllUsers(),
+          courseAPI.getAll(),
+        ])
+        setDepartments(deptsRes.data || [])
+        setUsers(u.data || [])
+        setCourses(c.data || [])
       }
     } catch (err) { console.error(err) }
     setLoading(false)
   }
 
-  const showMsg = (msg) => { setMessage(msg); setTimeout(() => setMessage(''), 3000) }
+  const showMsg = (msg) => {
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    setMessage(msg)
+    msgTimerRef.current = setTimeout(() => setMessage(''), 3000)
+  }
 
   const handleDeleteUser = async (id) => {
     if (!confirm('Delete this user?')) return
@@ -132,16 +166,6 @@ export default function AdminDashboard() {
     } catch (err) { alert(err.response?.data?.error || 'Failed') }
   }
 
-  const handleAddTimetable = async (e) => {
-    e.preventDefault()
-    try {
-      await timetableAPI.create({ ...ttForm, courseId: Number(ttForm.courseId) })
-      showMsg('Schedule entry added')
-      setTtForm({ courseId: '', dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '10:00', room: '', building: '' })
-      loadData()
-    } catch (err) { alert(err.response?.data?.error || 'Failed') }
-  }
-
   const handleBulkEnroll = async () => {
     if (!enrollCourseId) return alert('Select a course first');
     if (filteredStudents.length === 0) return alert('No students to enroll');
@@ -159,14 +183,16 @@ export default function AdminDashboard() {
   const dynamicSections = useMemo(() => [...new Set(students.map(s => s.section).filter(Boolean))].sort(), [students])
 
   const filteredStudents = useMemo(() => {
-    return students.filter(s =>
-      (!deptFilter || s.department === deptFilter) &&
-      (!yearFilter || String(s.year) === yearFilter) &&
-      (!semFilter || String(s.semester) === semFilter) &&
-      (!sectionFilter || s.section === sectionFilter) &&
-      (!searchStudent || s.name.toLowerCase().includes(searchStudent.toLowerCase()) || 
-       (s.rollNumber && s.rollNumber.toLowerCase().includes(searchStudent.toLowerCase())))
-    )
+    return students
+      .filter(s =>
+        (!deptFilter || s.department === deptFilter) &&
+        (!yearFilter || String(s.year) === yearFilter) &&
+        (!semFilter || String(s.semester) === semFilter) &&
+        (!sectionFilter || s.section === sectionFilter) &&
+        (!searchStudent || s.name.toLowerCase().includes(searchStudent.toLowerCase()) || 
+         (s.rollNumber && s.rollNumber.toLowerCase().includes(searchStudent.toLowerCase())))
+      )
+      .sort((a, b) => (a.rollNumber || '').localeCompare(b.rollNumber || '', undefined, { numeric: true }))
   }, [students, deptFilter, yearFilter, semFilter, sectionFilter, searchStudent])
 
   const filteredFaculty = useMemo(() => {
@@ -263,7 +289,11 @@ export default function AdminDashboard() {
 
           {/* ═══════ TAB 1: CLASS / DEPARTMENT ═══════ */}
           {activeTab === 'departments' && (
-            <AdminDepartmentTab showMsg={showMsg} />
+            <AdminDepartmentTab
+              showMsg={showMsg}
+              departments={departments}
+              onDepartmentsChange={loadDepartments}
+            />
           )}
 
           {/* ═══════ TAB 2: FACULTY ═══════ */}
@@ -364,7 +394,7 @@ export default function AdminDashboard() {
           {activeTab === 'students' && (
             <div>
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-                <h2 className="section-title mb-0">Student Management ({users.length})</h2>
+                <h2 className="section-title mb-0">Student Management ({students.length})</h2>
                 <button onClick={() => { showForm ? resetUserForm() : (setShowForm(true), setUserForm({...userForm, role: 'STUDENT'})) }} className="btn-primary text-sm">
                   {showForm ? 'Cancel' : '+ Add Student'}
                 </button>
@@ -456,7 +486,7 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                      {filteredStudents.sort((a, b) => (a.rollNumber || '').localeCompare(b.rollNumber || '', undefined, { numeric: true })).map(u => (
+                      {filteredStudents.map(u => (
                         <tr key={u.id} className="hover:bg-gray-50/50 dark:hover:bg-white/5 group">
                           <td className="p-4"><span className="font-mono text-xs font-bold py-1 px-2 bg-primary-500/10 text-primary-500 rounded-lg">{u.rollNumber || '-'}</span></td>
                           <td className="p-4 font-bold text-heading text-sm">{u.name}</td>
@@ -488,12 +518,12 @@ export default function AdminDashboard() {
 
           {/* ═══════ TAB 4: PLAN TIMETABLE ═══════ */}
           {activeTab === 'timetable' && (
-            <AdminTimetableTab courses={courses} users={users} showMsg={showMsg} />
+            <AdminTimetableTab courses={courses} showMsg={showMsg} />
           )}
 
           {/* ═══════ TAB 5: TRACKING SYSTEM ═══════ */}
           {activeTab === 'tracking' && (
-            <TrackingTab courses={courses} faculty={faculty} students={students} />
+            <TrackingTab courses={courses} />
           )}
 
           {activeTab === 'events' && (
@@ -513,12 +543,11 @@ export default function AdminDashboard() {
 }
 
 // ═══════ TRACKING SYSTEM TAB COMPONENT ═══════
-function TrackingTab({ courses, faculty, students }) {
+function TrackingTab({ courses }) {
   const [trackingView, setTrackingView] = useState('faculty') // 'faculty' or 'student'
   const [selectedCourseId, setSelectedCourseId] = useState('')
   const [syllabusData, setSyllabusData] = useState([])
   const [marksData, setMarksData] = useState([])
-  const [achievementsData, setAchievementsData] = useState([])
   const [loadingData, setLoadingData] = useState(false)
 
   const loadTrackingData = async (courseId) => {

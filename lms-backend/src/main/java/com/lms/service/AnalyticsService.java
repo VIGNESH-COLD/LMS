@@ -6,9 +6,11 @@ import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,19 +38,8 @@ public class AnalyticsService {
 
         List<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toList());
 
-        Map<Long, Integer> enrolledCounts = enrollmentRepository.countByCourseIds(courseIds).stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> ((Number) row[1]).intValue(),
-                        Integer::sum
-                ));
-
-        Map<Long, Integer> assignmentCounts = assignmentRepository.countByCourseIds(courseIds).stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> ((Number) row[1]).intValue(),
-                        Integer::sum
-                ));
+        Map<Long, Integer> enrolledCounts = CourseCount.toIntMap(enrollmentRepository.countByCourseIds(courseIds));
+        Map<Long, Integer> assignmentCounts = CourseCount.toIntMap(assignmentRepository.countByCourseIds(courseIds));
 
         List<Quiz> allQuizzes = quizRepository.findByCourseIdIn(courseIds);
         Map<Long, List<Quiz>> quizzesByCourse = allQuizzes.stream()
@@ -63,59 +54,50 @@ public class AnalyticsService {
         int totalStudents = 0;
         int totalQuizzes = 0;
         int totalAssignments = 0;
+        double courseScoreSum = 0;
 
-        List<AnalyticsResponse.CourseAnalytics> courseAnalytics = courses.stream()
-                .map(course -> {
-                    int enrolled = enrolledCounts.getOrDefault(course.getId(), 0);
-                    List<Quiz> quizzes = quizzesByCourse.getOrDefault(course.getId(), Collections.emptyList());
-                    int assignmentCount = assignmentCounts.getOrDefault(course.getId(), 0);
+        List<AnalyticsResponse.CourseAnalytics> courseAnalytics = new ArrayList<>(courses.size());
+        for (Course course : courses) {
+            int enrolled = enrolledCounts.getOrDefault(course.getId(), 0);
+            List<Quiz> quizzes = quizzesByCourse.getOrDefault(course.getId(), Collections.emptyList());
+            int assignmentCount = assignmentCounts.getOrDefault(course.getId(), 0);
 
-                    double avgQuizScore = 0;
-                    int totalSubmissions = 0;
-                    double totalScores = 0;
-
-                    for (Quiz quiz : quizzes) {
-                        List<Submission> submissions = submissionsByQuiz.getOrDefault(quiz.getId(), Collections.emptyList());
-                        for (Submission s : submissions) {
-                            if (s.getGraded() != null && s.getGraded() && s.getScore() != null && s.getTotalMarks() != null && s.getTotalMarks() > 0) {
-                                totalScores += (double) s.getScore() / s.getTotalMarks() * 100;
-                                totalSubmissions++;
-                            }
-                        }
+            int totalSubmissions = 0;
+            double totalScores = 0;
+            for (Quiz quiz : quizzes) {
+                for (Submission s : submissionsByQuiz.getOrDefault(quiz.getId(), Collections.emptyList())) {
+                    OptionalDouble pct = gradedPercentage(s);
+                    if (pct.isPresent()) {
+                        totalScores += pct.getAsDouble();
+                        totalSubmissions++;
                     }
+                }
+            }
 
-                    if (totalSubmissions > 0) {
-                        avgQuizScore = totalScores / totalSubmissions;
-                    }
+            double avgQuizScore = totalSubmissions > 0 ? round2(totalScores / totalSubmissions) : 0;
+            courseAnalytics.add(AnalyticsResponse.CourseAnalytics.builder()
+                    .courseId(course.getId())
+                    .courseTitle(course.getTitle())
+                    .enrolledStudents(enrolled)
+                    .quizCount(quizzes.size())
+                    .assignmentCount(assignmentCount)
+                    .averageQuizScore(avgQuizScore)
+                    .build());
 
-                    return AnalyticsResponse.CourseAnalytics.builder()
-                            .courseId(course.getId())
-                            .courseTitle(course.getTitle())
-                            .enrolledStudents(enrolled)
-                            .quizCount(quizzes.size())
-                            .assignmentCount(assignmentCount)
-                            .averageQuizScore(Math.round(avgQuizScore * 100.0) / 100.0)
-                            .build();
-                })
-                .collect(Collectors.toList());
-
-        for (var ca : courseAnalytics) {
-            totalStudents += ca.getEnrolledStudents();
-            totalQuizzes += ca.getQuizCount();
-            totalAssignments += ca.getAssignmentCount();
+            totalStudents += enrolled;
+            totalQuizzes += quizzes.size();
+            totalAssignments += assignmentCount;
+            courseScoreSum += avgQuizScore;
         }
 
-        double overallAvg = courseAnalytics.stream()
-                .mapToDouble(AnalyticsResponse.CourseAnalytics::getAverageQuizScore)
-                .average()
-                .orElse(0);
+        double overallAvg = courseAnalytics.isEmpty() ? 0 : round2(courseScoreSum / courseAnalytics.size());
 
         return AnalyticsResponse.builder()
                 .totalCourses(courses.size())
                 .totalStudents(totalStudents)
                 .totalQuizzes(totalQuizzes)
                 .totalAssignments(totalAssignments)
-                .averageScore(Math.round(overallAvg * 100.0) / 100.0)
+                .averageScore(overallAvg)
                 .courseAnalytics(courseAnalytics)
                 .build();
     }
@@ -130,25 +112,41 @@ public class AnalyticsService {
         int gradedCount = 0;
 
         for (Submission s : quizSubmissions) {
-            if (s.getGraded() != null && s.getGraded() && s.getScore() != null && s.getTotalMarks() != null && s.getTotalMarks() > 0) {
-                totalScorePercentage += (double) s.getScore() / s.getTotalMarks() * 100;
+            OptionalDouble pct = gradedPercentage(s);
+            if (pct.isPresent()) {
+                totalScorePercentage += pct.getAsDouble();
                 gradedCount++;
             }
         }
         for (Submission s : assignmentSubmissions) {
-            if (s.getGraded() != null && s.getGraded() && s.getScore() != null && s.getTotalMarks() != null && s.getTotalMarks() > 0) {
-                totalScorePercentage += (double) s.getScore() / s.getTotalMarks() * 100;
+            OptionalDouble pct = gradedPercentage(s);
+            if (pct.isPresent()) {
+                totalScorePercentage += pct.getAsDouble();
                 gradedCount++;
             }
         }
 
-        double avgScore = gradedCount > 0 ? totalScorePercentage / gradedCount : 0;
+        double avgScore = gradedCount > 0 ? round2(totalScorePercentage / gradedCount) : 0;
 
         return AnalyticsResponse.builder()
                 .totalCourses(enrollments.size())
                 .totalQuizzes(quizSubmissions.size())
                 .totalAssignments(assignmentSubmissions.size())
-                .averageScore(Math.round(avgScore * 100.0) / 100.0)
+                .averageScore(avgScore)
                 .build();
+    }
+
+    private OptionalDouble gradedPercentage(Submission s) {
+        if (Boolean.TRUE.equals(s.getGraded())
+                && s.getScore() != null
+                && s.getTotalMarks() != null
+                && s.getTotalMarks() > 0) {
+            return OptionalDouble.of((double) s.getScore() / s.getTotalMarks() * 100);
+        }
+        return OptionalDouble.empty();
+    }
+
+    private double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 }

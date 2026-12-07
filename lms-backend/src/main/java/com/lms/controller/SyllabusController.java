@@ -1,7 +1,9 @@
 package com.lms.controller;
 
+import com.lms.dto.BulkSyllabusRequest;
 import com.lms.model.SyllabusItem;
 import com.lms.service.SyllabusService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +37,11 @@ public class SyllabusController {
             orderIndex
         );
         return ResponseEntity.ok(toMap(item));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<?> createBulk(@Valid @RequestBody BulkSyllabusRequest req) {
+        return ResponseEntity.ok(syllabusService.createBulk(req).stream().map(this::toMap).toList());
     }
 
     @PutMapping("/{id}/toggle")
