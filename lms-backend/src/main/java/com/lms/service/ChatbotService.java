@@ -256,7 +256,7 @@ public class ChatbotService {
         sb.append("\n--- Full Week Timetable (Today is ").append(today).append(") ---\n");
         List<Timetable> allTimetables = (user.getSection() != null && user.getSemester() != null && user.getDepartment() != null)
                 ? timetableRepository.findByStudentSectionOrderByDayAndTime(user.getSection(), user.getSemester(), user.getDepartment())
-                : timetableRepository.findAllByOrderByDayOfWeekAscStartTimeAsc();
+                : List.of();
         if (allTimetables.isEmpty()) {
             sb.append("No timetable available.\n");
         } else {
@@ -369,7 +369,7 @@ public class ChatbotService {
     }
 
     private void buildAdminContext(StringBuilder sb, User user) {
-        // System stats (fetch each role list once and reuse below)
+        // System stats
         List<User> students = userRepository.findByRole(Role.STUDENT);
         List<User> faculty = userRepository.findByRole(Role.INSTRUCTOR);
         long totalCourses = courseRepository.count();

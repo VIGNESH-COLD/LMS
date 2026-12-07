@@ -496,12 +496,12 @@ export default function AdminDashboard() {
             <TrackingTab courses={courses} faculty={faculty} students={students} />
           )}
 
-          {/* ═══════ SETTINGS ═══════ */}
           {activeTab === 'events' && (
-          <EventsAnnouncementsTab />
-        )}
+            <EventsAnnouncementsTab />
+          )}
 
-        {activeTab === 'settings' && (
+          {/* ═══════ SETTINGS ═══════ */}
+          {activeTab === 'settings' && (
             <div className="animate-fade-in">
               <ChangePassword />
             </div>

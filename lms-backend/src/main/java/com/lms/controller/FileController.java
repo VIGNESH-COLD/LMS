@@ -60,7 +60,7 @@ public class FileController {
             String safeFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(contentType))
-                    .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
+                    .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePrivate())
                     .header("X-Content-Type-Options", "nosniff")
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + safeFileName + "\"")
                     .body(resource);

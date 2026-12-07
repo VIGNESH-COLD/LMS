@@ -299,7 +299,7 @@ html.dark .custom-scrollbar::-webkit-scrollbar-thumb {
   @apply bg-white/10 rounded-full hover:bg-white/20;
 }
 
-/* Editorial Swiss workspace (accepted Live variant) */
+/* Editorial Swiss workspace */
 .dashboard-workspace {
   background: #f4f4f5;
   color: #18181b;

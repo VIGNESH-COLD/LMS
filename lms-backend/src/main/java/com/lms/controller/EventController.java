@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @RestController
@@ -30,12 +31,21 @@ public class EventController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> req, @RequestHeader("Authorization") String token) {
         Long userId = jwtUtil.extractUserId(token.replace("Bearer ", ""));
-        String rawDate = req.get("eventDate").toString().trim();
-        LocalDateTime eventDate = rawDate.length() == 10
-                ? LocalDateTime.parse(rawDate + "T00:00:00")
-                : LocalDateTime.parse(rawDate);
+        String title = req.get("title") != null ? req.get("title").toString().trim() : "";
+        String rawDate = req.get("eventDate") != null ? req.get("eventDate").toString().trim() : "";
+        if (title.isEmpty() || rawDate.isEmpty()) {
+            throw new IllegalArgumentException("Title and eventDate are required");
+        }
+        LocalDateTime eventDate;
+        try {
+            eventDate = rawDate.length() == 10
+                    ? LocalDateTime.parse(rawDate + "T00:00:00")
+                    : LocalDateTime.parse(rawDate);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("Invalid eventDate format");
+        }
         Event event = eventService.create(
-            req.get("title").toString(),
+            title,
             req.getOrDefault("description", "").toString(),
             eventDate,
             req.getOrDefault("location", "").toString(),
@@ -46,8 +56,9 @@ public class EventController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
-        eventService.delete(id);
+    public ResponseEntity<?> delete(@PathVariable Long id, @RequestHeader("Authorization") String token) {
+        Long userId = jwtUtil.extractUserId(token.replace("Bearer ", ""));
+        eventService.delete(id, userId);
         return ResponseEntity.ok(Map.of("message", "Deleted"));
     }
 

@@ -29,9 +29,14 @@ public class AnnouncementController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> req, @RequestHeader("Authorization") String token) {
         Long userId = jwtUtil.extractUserId(token.replace("Bearer ", ""));
+        String title = req.get("title") != null ? req.get("title").toString().trim() : "";
+        String content = req.get("content") != null ? req.get("content").toString().trim() : "";
+        if (title.isEmpty() || content.isEmpty()) {
+            throw new IllegalArgumentException("Title and content are required");
+        }
         Announcement a = announcementService.create(
-            req.get("title").toString(),
-            req.get("content").toString(),
+            title,
+            content,
             req.getOrDefault("priority", "MEDIUM").toString(),
             req.getOrDefault("targetRole", "ALL").toString(),
             userId
@@ -40,8 +45,9 @@ public class AnnouncementController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
-        announcementService.delete(id);
+    public ResponseEntity<?> delete(@PathVariable Long id, @RequestHeader("Authorization") String token) {
+        Long userId = jwtUtil.extractUserId(token.replace("Bearer ", ""));
+        announcementService.delete(id, userId);
         return ResponseEntity.ok(Map.of("message", "Deleted"));
     }
 
