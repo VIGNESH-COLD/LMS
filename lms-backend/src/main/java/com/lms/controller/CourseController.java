@@ -148,17 +148,6 @@ public class CourseController {
     public ResponseEntity<List<CourseResponse>> getEnrolledCourses(
             @RequestHeader("Authorization") String authHeader) {
         Long studentId = getUserId(authHeader);
-        var enrollments = enrollmentService.getEnrollmentsByStudent(studentId);
-        List<CourseResponse> courses = enrollments.stream()
-                .map(e -> {
-                    try {
-                        return courseService.getCourseById(e.getCourse().getId());
-                    } catch (RuntimeException ex) {
-                        return null;
-                    }
-                })
-                .filter(java.util.Objects::nonNull)
-                .toList();
-        return ResponseEntity.ok(courses);
+        return ResponseEntity.ok(courseService.getEnrolledCourses(studentId));
     }
 }

@@ -88,20 +88,30 @@ public class AdminService {
     }
 
     public void bulkEnrollStudents(Long courseId, List<Long> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return;
+        }
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new RuntimeException("Course not found"));
-        
-        List<Enrollment> enrollments = new ArrayList<>();
-        for (Long studentId : studentIds) {
-            if (!enrollmentRepository.existsByStudentIdAndCourseId(studentId, courseId)) {
-                User student = userRepository.findById(studentId).orElse(null);
-                if (student != null) {
-                    enrollments.add(Enrollment.builder()
-                            .student(student)
-                            .course(course)
-                            .build());
-                }
-            }
+
+        Set<Long> existingStudentIds = new HashSet<>(enrollmentRepository.findStudentIdsByCourseId(courseId));
+        List<Long> toEnrollIds = studentIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .filter(id -> !existingStudentIds.contains(id))
+                .toList();
+
+        if (toEnrollIds.isEmpty()) {
+            return;
+        }
+
+        List<User> students = userRepository.findAllById(toEnrollIds);
+        List<Enrollment> enrollments = new ArrayList<>(students.size());
+        for (User student : students) {
+            enrollments.add(Enrollment.builder()
+                    .student(student)
+                    .course(course)
+                    .build());
         }
         enrollmentRepository.saveAll(enrollments);
     }
@@ -116,8 +126,8 @@ public class AdminService {
     public Map<String, Object> getSystemStats() {
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalUsers", userRepository.count());
-        stats.put("totalStudents", userRepository.findByRole(Role.STUDENT).size());
-        stats.put("totalInstructors", userRepository.findByRole(Role.INSTRUCTOR).size());
+        stats.put("totalStudents", userRepository.countByRole(Role.STUDENT));
+        stats.put("totalInstructors", userRepository.countByRole(Role.INSTRUCTOR));
         stats.put("totalCourses", courseRepository.count());
         stats.put("totalAssignments", assignmentRepository.count());
         stats.put("totalSubmissions", submissionRepository.count());

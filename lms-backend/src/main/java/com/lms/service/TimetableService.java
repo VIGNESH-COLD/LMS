@@ -25,9 +25,7 @@ public class TimetableService {
     }
 
     public List<Timetable> getBySection(Long sectionId) {
-        return timetableRepository.findAll().stream()
-                .filter(t -> t.getSection() != null && t.getSection().getId().equals(sectionId))
-                .toList();
+        return timetableRepository.findBySectionIdOrderByDayOfWeekAscStartTimeAsc(sectionId);
     }
 
     public List<Timetable> getMyTimetable(String email) {
@@ -35,20 +33,13 @@ public class TimetableService {
         if (user == null) return new ArrayList<>();
 
         if (user.getRole() == Role.INSTRUCTOR) {
-            return timetableRepository.findAll().stream()
-                    .filter(t -> t.getCourse() != null && t.getCourse().getInstructor() != null 
-                              && t.getCourse().getInstructor().getId().equals(user.getId()))
-                    .toList();
+            return timetableRepository.findByInstructorIdOrderByDayAndTime(user.getId());
         } else if (user.getRole() == Role.STUDENT) {
-            return timetableRepository.findAll().stream()
-                    .filter(t -> t.getSection() != null 
-                              && t.getSection().getName().equals(user.getSection())
-                              && t.getSection().getAcademicClass() != null
-                              && t.getSection().getAcademicClass().getSemester() != null
-                              && t.getSection().getAcademicClass().getSemester().equals(user.getSemester())
-                              && t.getSection().getAcademicClass().getDepartment() != null
-                              && t.getSection().getAcademicClass().getDepartment().getName().equals(user.getDepartment()))
-                    .toList();
+            if (user.getSection() == null || user.getSemester() == null || user.getDepartment() == null) {
+                return new ArrayList<>();
+            }
+            return timetableRepository.findByStudentSectionOrderByDayAndTime(
+                    user.getSection(), user.getSemester(), user.getDepartment());
         }
         return new ArrayList<>();
     }

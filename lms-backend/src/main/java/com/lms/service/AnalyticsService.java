@@ -6,7 +6,9 @@ import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -21,6 +23,42 @@ public class AnalyticsService {
 
     public AnalyticsResponse getInstructorAnalytics(Long instructorId) {
         List<Course> courses = courseRepository.findByInstructorId(instructorId);
+        if (courses.isEmpty()) {
+            return AnalyticsResponse.builder()
+                    .totalCourses(0)
+                    .totalStudents(0)
+                    .totalQuizzes(0)
+                    .totalAssignments(0)
+                    .averageScore(0)
+                    .courseAnalytics(Collections.emptyList())
+                    .build();
+        }
+
+        List<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toList());
+
+        Map<Long, Integer> enrolledCounts = enrollmentRepository.countByCourseIds(courseIds).stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> ((Number) row[1]).intValue(),
+                        Integer::sum
+                ));
+
+        Map<Long, Integer> assignmentCounts = assignmentRepository.countByCourseIds(courseIds).stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> ((Number) row[1]).intValue(),
+                        Integer::sum
+                ));
+
+        List<Quiz> allQuizzes = quizRepository.findByCourseIdIn(courseIds);
+        Map<Long, List<Quiz>> quizzesByCourse = allQuizzes.stream()
+                .collect(Collectors.groupingBy(q -> q.getCourse().getId()));
+
+        List<Long> quizIds = allQuizzes.stream().map(Quiz::getId).collect(Collectors.toList());
+        Map<Long, List<Submission>> submissionsByQuiz = quizIds.isEmpty()
+                ? Collections.emptyMap()
+                : submissionRepository.findByQuizIdIn(quizIds).stream()
+                        .collect(Collectors.groupingBy(s -> s.getQuiz().getId()));
 
         int totalStudents = 0;
         int totalQuizzes = 0;
@@ -28,16 +66,16 @@ public class AnalyticsService {
 
         List<AnalyticsResponse.CourseAnalytics> courseAnalytics = courses.stream()
                 .map(course -> {
-                    int enrolled = (int) enrollmentRepository.countByCourseId(course.getId());
-                    List<Quiz> quizzes = quizRepository.findByCourseId(course.getId());
-                    List<Assignment> assignments = assignmentRepository.findByCourseId(course.getId());
+                    int enrolled = enrolledCounts.getOrDefault(course.getId(), 0);
+                    List<Quiz> quizzes = quizzesByCourse.getOrDefault(course.getId(), Collections.emptyList());
+                    int assignmentCount = assignmentCounts.getOrDefault(course.getId(), 0);
 
                     double avgQuizScore = 0;
                     int totalSubmissions = 0;
                     double totalScores = 0;
 
                     for (Quiz quiz : quizzes) {
-                        List<Submission> submissions = submissionRepository.findByQuizId(quiz.getId());
+                        List<Submission> submissions = submissionsByQuiz.getOrDefault(quiz.getId(), Collections.emptyList());
                         for (Submission s : submissions) {
                             if (s.getGraded() != null && s.getGraded() && s.getScore() != null && s.getTotalMarks() != null && s.getTotalMarks() > 0) {
                                 totalScores += (double) s.getScore() / s.getTotalMarks() * 100;
@@ -55,7 +93,7 @@ public class AnalyticsService {
                             .courseTitle(course.getTitle())
                             .enrolledStudents(enrolled)
                             .quizCount(quizzes.size())
-                            .assignmentCount(assignments.size())
+                            .assignmentCount(assignmentCount)
                             .averageQuizScore(Math.round(avgQuizScore * 100.0) / 100.0)
                             .build();
                 })

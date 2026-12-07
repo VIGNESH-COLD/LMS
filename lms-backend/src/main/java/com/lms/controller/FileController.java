@@ -2,12 +2,14 @@ package com.lms.controller;
 
 import com.lms.service.FileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/files")
@@ -31,9 +33,9 @@ public class FileController {
     }
 
     @GetMapping("/{fileName}")
-    public ResponseEntity<byte[]> download(@PathVariable String fileName) {
+    public ResponseEntity<Resource> download(@PathVariable String fileName) {
         try {
-            byte[] data = fileService.downloadFile(fileName);
+            Resource resource = fileService.loadFileAsResource(fileName);
             String lower = fileName.toLowerCase();
             String contentType = "application/octet-stream";
             String disposition = "attachment";
@@ -58,9 +60,10 @@ public class FileController {
             String safeFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(contentType))
+                    .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
                     .header("X-Content-Type-Options", "nosniff")
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + safeFileName + "\"")
-                    .body(data);
+                    .body(resource);
         } catch (IllegalArgumentException | SecurityException e) {
             return ResponseEntity.badRequest().build();
         } catch (IOException e) {

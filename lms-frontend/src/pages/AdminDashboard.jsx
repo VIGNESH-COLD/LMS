@@ -49,31 +49,36 @@ export default function AdminDashboard() {
     if (activeTab === 'settings') return
     setLoading(true)
     try {
-      const deptsRes = await structureAPI.getDepartments()
-      setDepartments(deptsRes.data)
+      const deptPromise = departments.length === 0 ? structureAPI.getDepartments() : Promise.resolve(null)
 
       if (activeTab === 'dashboard') {
-        const s = await adminAPI.getStats()
+        const [deptsRes, s] = await Promise.all([deptPromise, adminAPI.getStats()])
+        if (deptsRes) setDepartments(deptsRes.data)
         setStats(s.data)
       } else if (activeTab === 'departments') {
-        const [u, c] = await Promise.all([adminAPI.getAllUsers(), courseAPI.getAll()])
+        const [deptsRes, u, c] = await Promise.all([structureAPI.getDepartments(), adminAPI.getAllUsers(), courseAPI.getAll()])
+        setDepartments(deptsRes.data)
         setUsers(u.data)
         setCourses(c.data)
       } else if (activeTab === 'faculty') {
-        const [u, c] = await Promise.all([adminAPI.getUsersByRole('INSTRUCTOR'), courseAPI.getAll()])
+        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getUsersByRole('INSTRUCTOR'), courseAPI.getAll()])
+        if (deptsRes) setDepartments(deptsRes.data)
         setUsers(u.data)
         setCourses(c.data)
       } else if (activeTab === 'students') {
-        const [u, c] = await Promise.all([adminAPI.getUsersByRole('STUDENT'), courseAPI.getAll()])
+        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getUsersByRole('STUDENT'), courseAPI.getAll()])
+        if (deptsRes) setDepartments(deptsRes.data)
         setUsers(u.data)
         setCourses(c.data)
       } else if (activeTab === 'timetable') {
-        const [t, c, u] = await Promise.all([timetableAPI.getAll(), courseAPI.getAll(), adminAPI.getUsersByRole('INSTRUCTOR')])
+        const [deptsRes, t, c, u] = await Promise.all([deptPromise, timetableAPI.getAll(), courseAPI.getAll(), adminAPI.getUsersByRole('INSTRUCTOR')])
+        if (deptsRes) setDepartments(deptsRes.data)
         setTimetables(t.data)
         setCourses(c.data)
         setUsers(u.data)
       } else if (activeTab === 'tracking') {
-        const [u, c] = await Promise.all([adminAPI.getAllUsers(), courseAPI.getAll()])
+        const [deptsRes, u, c] = await Promise.all([deptPromise, adminAPI.getAllUsers(), courseAPI.getAll()])
+        if (deptsRes) setDepartments(deptsRes.data)
         setUsers(u.data)
         setCourses(c.data)
       }

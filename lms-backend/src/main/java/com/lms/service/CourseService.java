@@ -7,7 +7,10 @@ import com.lms.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,9 +40,7 @@ public class CourseService {
     }
 
     public List<CourseResponse> getAllCourses() {
-        return courseRepository.findAll().stream()
-                .map(this::toCourseResponse)
-                .collect(Collectors.toList());
+        return toCourseResponses(courseRepository.findAll());
     }
 
     public CourseResponse getCourseById(Long id) {
@@ -49,9 +50,15 @@ public class CourseService {
     }
 
     public List<CourseResponse> getCoursesByInstructor(Long instructorId) {
-        return courseRepository.findByInstructorId(instructorId).stream()
-                .map(this::toCourseResponse)
+        return toCourseResponses(courseRepository.findByInstructorId(instructorId));
+    }
+
+    public List<CourseResponse> getEnrolledCourses(Long studentId) {
+        List<Course> courses = enrollmentRepository.findByStudentIdWithCourse(studentId).stream()
+                .map(Enrollment::getCourse)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
+        return toCourseResponses(courses);
     }
 
     public CourseResponse updateCourse(Long id, CourseRequest request, Long instructorId) {
@@ -137,12 +144,44 @@ public class CourseService {
 
     // Search
     public List<CourseResponse> searchCourses(String keyword) {
-        return courseRepository.findByTitleContainingIgnoreCase(keyword).stream()
-                .map(this::toCourseResponse)
-                .collect(Collectors.toList());
+        return toCourseResponses(courseRepository.findByTitleContainingIgnoreCase(keyword));
     }
 
     // Mappers
+    private List<CourseResponse> toCourseResponses(List<Course> courses) {
+        if (courses == null || courses.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> courseIds = courses.stream().map(Course::getId).collect(Collectors.toList());
+
+        Map<Long, Integer> moduleCounts = moduleRepository.countByCourseIds(courseIds).stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> ((Number) row[1]).intValue(),
+                        Integer::sum
+                ));
+
+        Map<Long, Integer> studentCounts = enrollmentRepository.countByCourseIds(courseIds).stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> ((Number) row[1]).intValue(),
+                        Integer::sum
+                ));
+
+        return courses.stream()
+                .map(course -> CourseResponse.builder()
+                        .id(course.getId())
+                        .title(course.getTitle())
+                        .description(course.getDescription())
+                        .thumbnail(course.getThumbnail())
+                        .instructorName(course.getInstructor().getName())
+                        .instructorId(course.getInstructor().getId())
+                        .createdAt(course.getCreatedAt())
+                        .moduleCount(moduleCounts.getOrDefault(course.getId(), 0))
+                        .studentCount(studentCounts.getOrDefault(course.getId(), 0))
+                        .build())
+                .collect(Collectors.toList());
+    }
     private CourseResponse toCourseResponse(Course course) {
         return CourseResponse.builder()
                 .id(course.getId())

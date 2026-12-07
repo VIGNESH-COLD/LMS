@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { courseAPI, submissionAPI, analyticsAPI, internalMarkAPI, achievementAPI, eventAPI, announcementAPI, timetableAPI, courseMaterialAPI } from '../services/api'
+import { courseAPI, internalMarkAPI, achievementAPI, eventAPI, announcementAPI, timetableAPI } from '../services/api'
 import Calendar from '../components/Calendar'
 import ChangePassword from '../components/ChangePassword'
 import SharedTimetableTab from '../components/SharedTimetableTab'
@@ -15,18 +15,13 @@ export default function StudentDashboard() {
   const tab = searchParams.get('tab') || 'dashboard'
   
   const [courses, setCourses] = useState([])
-  const [allCourses, setAllCourses] = useState([])
-  const [submissions, setSubmissions] = useState([])
-  const [analytics, setAnalytics] = useState(null)
   const [marks, setMarks] = useState([])
   const [achievements, setAchievements] = useState([])
   const [events, setEvents] = useState([])
   const [announcements, setAnnouncements] = useState([])
   const [timetables, setTimetables] = useState([])
-  const [materials, setMaterials] = useState([])
   
   const [loading, setLoading] = useState(true)
-  const [enrolling, setEnrolling] = useState(null)
 
   useEffect(() => {
     loadData()
@@ -35,13 +30,9 @@ export default function StudentDashboard() {
   const loadData = async () => {
     try {
       const [
-        enrolledRes, allRes, subRes, analyticsRes, 
-        marksRes, achRes, evRes, annRes, timeRes
+        enrolledRes, marksRes, achRes, evRes, annRes, timeRes
       ] = await Promise.all([
         courseAPI.getEnrolledCourses(),
-        courseAPI.getAll(),
-        submissionAPI.getMySubmissions(),
-        analyticsAPI.getStudentAnalytics(),
         internalMarkAPI.getMyMarks(),
         achievementAPI.getMyAchievements(),
         eventAPI.getUpcoming(),
@@ -49,23 +40,11 @@ export default function StudentDashboard() {
         timetableAPI.getMy()
       ])
       setCourses(enrolledRes.data)
-      setAllCourses(allRes.data)
-      setSubmissions(subRes.data)
-      setAnalytics(analyticsRes.data)
       setMarks(marksRes.data)
       setEvents(evRes.data)
       setAnnouncements(annRes.data)
       setTimetables(timeRes.data)
       setAchievements(achRes.data)
-      
-      const enrolledCourses = enrolledRes.data
-      if (enrolledCourses.length > 0) {
-        const materialsPromises = enrolledCourses.map(c => courseMaterialAPI.getByCourse(c.id))
-        const materialsResults = await Promise.all(materialsPromises)
-        const allMaterials = materialsResults.flatMap(r => r.data)
-        allMaterials.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))
-        setMaterials(allMaterials)
-      }
     } catch (err) {
       console.error(err)
     } finally {
@@ -73,22 +52,8 @@ export default function StudentDashboard() {
     }
   }
 
-  const handleEnroll = async (courseId) => {
-    setEnrolling(courseId)
-    try {
-      await courseAPI.enroll(courseId)
-      await loadData()
-    } catch (err) {
-      alert(err.response?.data?.error || 'Enrollment failed')
-    } finally {
-      setEnrolling(null)
-    }
-  }
-
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-500"></div></div>
 
-  const enrolledIds = courses.map(c => c.id)
-  const availableCourses = allCourses.filter(c => !enrolledIds.includes(c.id))
   const myTimetables = timetables
 
 
@@ -257,7 +222,7 @@ export default function StudentDashboard() {
           <AchievementsTab achievements={achievements} onSubmit={loadData} />
         )}
 
-        {tab === 'events' || tab === 'announcement' && (
+        {(tab === 'events' || tab === 'announcement') && (
           <div className="grid md:grid-cols-2 gap-8">
             <div className="glass-card p-6">
               <h2 className="section-title text-center text-orange-500 flex items-center justify-center gap-2">

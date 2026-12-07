@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface QuizRepository extends JpaRepository<Quiz, Long> {
     List<Quiz> findByCourseId(Long courseId);
+    List<Quiz> findByCourseIdIn(List<Long> courseIds);
 }

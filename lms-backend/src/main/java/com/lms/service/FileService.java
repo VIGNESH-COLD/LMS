@@ -1,6 +1,8 @@
 package com.lms.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -49,6 +51,16 @@ public class FileService {
         Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
         Path filePath = resolveSafePath(uploadPath, fileName);
         return Files.readAllBytes(filePath);
+    }
+
+    public Resource loadFileAsResource(String fileName) throws IOException {
+        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path filePath = resolveSafePath(uploadPath, fileName);
+        Resource resource = new UrlResource(filePath.toUri());
+        if (!resource.exists() || !resource.isReadable()) {
+            throw new NoSuchFileException("File not found: " + fileName);
+        }
+        return resource;
     }
 
     public void deleteFile(String fileName) throws IOException {

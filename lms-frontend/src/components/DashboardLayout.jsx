@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import Chatbot from './Chatbot'
+
+const Chatbot = lazy(() => import('./Chatbot'))
 
 import { LayoutDashboard, User, BookOpen, FileEdit, Trophy, Target, Megaphone, Calendar, Lock, Building2, Users, LineChart, BookMarked, ClipboardList, GraduationCap } from 'lucide-react'
 
@@ -219,7 +220,9 @@ export default function DashboardLayout({ children }) {
       </main>
 
       {/* Global Chatbot */}
-      <Chatbot />
+      <Suspense fallback={null}>
+        <Chatbot />
+      </Suspense>
     </div>
   )
 }

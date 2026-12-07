@@ -59,6 +59,8 @@ export default function Carousel() {
           <img
             src={slide.image}
             alt={slide.title}
+            loading={index === 0 ? 'eager' : 'lazy'}
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover"
           />
 

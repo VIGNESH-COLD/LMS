@@ -8,6 +8,7 @@ import java.util.Optional;
 public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     List<Submission> findByStudentId(Long studentId);
     List<Submission> findByQuizId(Long quizId);
+    List<Submission> findByQuizIdIn(List<Long> quizIds);
     List<Submission> findByAssignmentId(Long assignmentId);
     Optional<Submission> findByStudentIdAndQuizId(Long studentId, Long quizId);
     Optional<Submission> findByStudentIdAndAssignmentId(Long studentId, Long assignmentId);
