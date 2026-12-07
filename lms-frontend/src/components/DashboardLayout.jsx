@@ -205,10 +205,9 @@ export default function DashboardLayout({ children }) {
           </div>
         </header>
 
-        <div className="p-3 sm:p-6 md:p-8 flex-1 overflow-y-auto custom-scrollbar">
+        <div className="dashboard-workspace flex-1 overflow-y-auto custom-scrollbar">
           {children}
         </div>
-        
         {/* Footer */}
         <footer className="px-3 sm:px-8 py-3 sm:py-4 bg-white/50 dark:bg-black/20 backdrop-blur-sm border-t border-gray-100 dark:border-white/10 flex flex-col sm:flex-row justify-between items-center gap-2 text-[10px] text-gray-500">
           <span className="tracking-wide text-gray-400">&copy; 2026 LEARNING MANAGEMENT SYSTEM.</span>
