@@ -35,7 +35,7 @@ export default function DashboardLayout({ children }) {
         { id: 'internalmarks', label: 'Internal Marks', icon: <FileEdit className="w-4 h-4" />, path: '/student?tab=marks', category: 'MENU' },
         { id: 'achievement', label: 'Achievements', icon: <Trophy className="w-4 h-4" />, path: '/student?tab=achievements', category: 'MENU' },
         { id: 'events', label: 'Events', icon: <Target className="w-4 h-4" />, path: '/student?tab=events', category: 'MENU' },
-        { id: 'announcement', label: 'Announcements', icon: <Megaphone className="w-4 h-4" />, path: '/student?tab=events', category: 'MENU' },
+        { id: 'announcement', label: 'Announcements', icon: <Megaphone className="w-4 h-4" />, path: '/student?tab=announcement', category: 'MENU' },
         { id: 'timetable', label: 'Timetable', icon: <Calendar className="w-4 h-4" />, path: '/student?tab=timetable', category: 'MENU' },
         { id: 'settings', label: 'Change Password', icon: <Lock className="w-4 h-4" />, path: '/student?tab=settings', category: 'SETTINGS' },
       ]
@@ -48,6 +48,7 @@ export default function DashboardLayout({ children }) {
         { id: 'marks', label: 'Internal Marks', icon: <FileEdit className="w-4 h-4" />, path: '/instructor?tab=marks', category: 'MENU' },
         { id: 'studymaterials', label: 'Study Materials', icon: <BookMarked className="w-4 h-4" />, path: '/instructor?tab=materials', category: 'MENU' },
         { id: 'syllabus', label: 'Syllabus', icon: <ClipboardList className="w-4 h-4" />, path: '/instructor?tab=syllabus', category: 'MENU' },
+        { id: 'events', label: 'Events & Announcements', icon: <Megaphone className="w-4 h-4" />, path: '/instructor?tab=events', category: 'MENU' },
         { id: 'timetable', label: 'Timetable', icon: <Calendar className="w-4 h-4" />, path: '/instructor?tab=timetable', category: 'MENU' },
         { id: 'settings', label: 'Change Password', icon: <Lock className="w-4 h-4" />, path: '/instructor?tab=settings', category: 'SETTINGS' },
       ]
@@ -60,6 +61,7 @@ export default function DashboardLayout({ children }) {
         { id: 'faculty', label: 'Faculty', icon: <Users className="w-4 h-4" />, path: '/admin?tab=faculty', category: 'MENU' },
         { id: 'students', label: 'Students', icon: <User className="w-4 h-4" />, path: '/admin?tab=students', category: 'MENU' },
         { id: 'timetable', label: 'Plan Timetable', icon: <Calendar className="w-4 h-4" />, path: '/admin?tab=timetable', category: 'MENU' },
+        { id: 'events', label: 'Events & Announcements', icon: <Megaphone className="w-4 h-4" />, path: '/admin?tab=events', category: 'MENU' },
         { id: 'tracking', label: 'Tracking System', icon: <LineChart className="w-4 h-4" />, path: '/admin?tab=tracking', category: 'MENU' },
         { id: 'settings', label: 'Change Password', icon: <Lock className="w-4 h-4" />, path: '/admin?tab=settings', category: 'SETTINGS' },
       ]

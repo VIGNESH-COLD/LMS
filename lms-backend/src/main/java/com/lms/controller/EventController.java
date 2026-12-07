@@ -30,10 +30,14 @@ public class EventController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> req, @RequestHeader("Authorization") String token) {
         Long userId = jwtUtil.extractUserId(token.replace("Bearer ", ""));
+        String rawDate = req.get("eventDate").toString().trim();
+        LocalDateTime eventDate = rawDate.length() == 10
+                ? LocalDateTime.parse(rawDate + "T00:00:00")
+                : LocalDateTime.parse(rawDate);
         Event event = eventService.create(
             req.get("title").toString(),
             req.getOrDefault("description", "").toString(),
-            LocalDateTime.parse(req.get("eventDate").toString()),
+            eventDate,
             req.getOrDefault("location", "").toString(),
             req.getOrDefault("type", "EVENT").toString(),
             userId

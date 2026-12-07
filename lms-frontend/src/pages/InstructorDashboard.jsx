@@ -5,6 +5,7 @@ import { courseAPI, quizAPI, assignmentAPI, analyticsAPI, internalMarkAPI, sylla
 import { GraduationCap, BookOpen, Folder } from 'lucide-react'
 import ChangePassword from '../components/ChangePassword'
 import SharedTimetableTab from '../components/SharedTimetableTab'
+import EventsAnnouncementsTab from '../components/EventsAnnouncementsTab'
 
 export default function FacultyDashboard() {
   const { user } = useAuth()
@@ -507,6 +508,10 @@ export default function FacultyDashboard() {
             title="My Faculty Timetable"
             subtitle={user.name}
           />
+        )}
+
+        {tab === 'events' && (
+          <EventsAnnouncementsTab />
         )}
 
         {tab === 'settings' && (

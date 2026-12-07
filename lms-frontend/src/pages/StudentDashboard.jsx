@@ -35,7 +35,7 @@ export default function StudentDashboard() {
         courseAPI.getEnrolledCourses(),
         internalMarkAPI.getMyMarks(),
         achievementAPI.getMyAchievements(),
-        eventAPI.getUpcoming(),
+        eventAPI.getAll(),
         announcementAPI.getForRole('STUDENT'),
         timetableAPI.getMy()
       ])
@@ -139,19 +139,25 @@ export default function StudentDashboard() {
                   <Link to="?tab=events" className="text-blue-500 hover:underline">View All</Link>
                 </div>
                 <div className="p-4 space-y-3">
-                  {events.length === 0 ? (
-                    <p className="text-sm text-gray-400 italic">No upcoming events.</p>
-                  ) : events.slice(0, 3).map(e => (
-                    <div key={e.id} className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded flex flex-col items-center justify-center font-bold text-[10px] text-blue-600 dark:text-blue-400">
-                        <span>{new Date(e.eventDate).getDate()}</span>
-                        <span>{new Date(e.eventDate).toLocaleString('default', { month: 'short' })}</span>
+                  {(() => {
+                    const startOfToday = new Date()
+                    startOfToday.setHours(0, 0, 0, 0)
+                    const upcoming = events.filter(e => new Date(e.eventDate) >= startOfToday)
+                    const visible = (upcoming.length > 0 ? upcoming : events).slice(0, 3)
+                    return visible.length === 0 ? (
+                      <p className="text-sm text-gray-400 italic">No upcoming events.</p>
+                    ) : visible.map(e => (
+                      <div key={e.id} className="flex items-center space-x-3">
+                        <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded flex flex-col items-center justify-center font-bold text-[10px] text-blue-600 dark:text-blue-400">
+                          <span>{new Date(e.eventDate).getDate()}</span>
+                          <span>{new Date(e.eventDate).toLocaleString('default', { month: 'short' })}</span>
+                        </div>
+                        <div className="truncate">
+                          <p className="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{e.title}</p>
+                        </div>
                       </div>
-                      <div className="truncate">
-                        <p className="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{e.title}</p>
-                      </div>
-                    </div>
-                  ))}
+                    ))
+                  })()}
                 </div>
               </div>
             </div>
@@ -222,40 +228,69 @@ export default function StudentDashboard() {
           <AchievementsTab achievements={achievements} onSubmit={loadData} />
         )}
 
-        {(tab === 'events' || tab === 'announcement') && (
-          <div className="grid md:grid-cols-2 gap-8">
-            <div className="glass-card p-6">
-              <h2 className="section-title text-center text-orange-500 flex items-center justify-center gap-2">
-                <Megaphone className="w-5 h-5" /> Announcements
-              </h2>
-              <div className="space-y-4 mt-6">
-                {announcements.length === 0 ? <p className="text-sub text-center italic">No public announcements.</p> : announcements.map(a => (
-                  <div key={a.id} className="p-4 rounded-xl border-l-4 border-orange-500 bg-orange-50/30 dark:bg-orange-950/10">
-                    <h4 className="font-bold text-heading text-sm mb-1">{a.title}</h4>
-                    <p className="text-xs text-sub mb-2">{a.content}</p>
-                    <p className="text-[10px] text-muted flex justify-between"><span>{a.createdBy}</span> <span>{new Date(a.createdAt).toLocaleDateString()}</span></p>
+        {tab === 'announcement' && (
+          <div className="glass-card p-6 max-w-4xl mx-auto">
+            <h2 className="section-title text-center text-orange-500 flex items-center justify-center gap-2">
+              <Megaphone className="w-5 h-5" /> Announcements
+            </h2>
+            <div className="space-y-4 mt-6">
+              {announcements.length === 0 ? <p className="text-sub text-center italic">No public announcements.</p> : announcements.map(a => (
+                <div key={a.id} className="p-4 rounded-xl border-l-4 border-orange-500 bg-orange-50/30 dark:bg-orange-950/10">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <h4 className="font-bold text-heading text-sm">{a.title}</h4>
+                    {a.priority && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        a.priority === 'HIGH' ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                          : a.priority === 'LOW' ? 'bg-slate-500/10 text-slate-600 dark:text-slate-400'
+                          : 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
+                      }`}>
+                        {a.priority}
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
+                  <p className="text-xs text-sub mb-2 whitespace-pre-line">{a.content}</p>
+                  <p className="text-[10px] text-muted flex justify-between">
+                    <span>{a.createdBy ? `Posted by ${a.createdBy}` : 'Staff'}</span>
+                    <span>{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : ''}</span>
+                  </p>
+                </div>
+              ))}
             </div>
-            <div className="glass-card p-6">
-              <h2 className="section-title text-center text-purple-500 flex items-center justify-center gap-2">
-                <Target className="w-5 h-5" /> Upcoming Events
-              </h2>
-              <div className="space-y-4 mt-6">
-                {events.length === 0 ? <p className="text-sub text-center italic">No upcoming events listed.</p> : events.map(e => (
+          </div>
+        )}
+
+        {tab === 'events' && (
+          <div className="glass-card p-6 max-w-4xl mx-auto">
+            <h2 className="section-title text-center text-purple-500 flex items-center justify-center gap-2">
+              <Target className="w-5 h-5" /> Events
+            </h2>
+            <div className="space-y-4 mt-6">
+              {events.length === 0 ? <p className="text-sub text-center italic">No events listed.</p> : events.map(e => {
+                const isPast = new Date(e.eventDate) < new Date()
+                return (
                   <div key={e.id} className="p-4 rounded-xl border-l-4 border-purple-500 bg-purple-50/30 dark:bg-purple-950/10 flex space-x-4">
                     <div className="w-12 h-12 bg-white dark:bg-black/20 rounded-lg flex flex-col items-center justify-center border border-purple-100 flex-shrink-0">
                       <span className="text-[10px] font-bold text-purple-600">{new Date(e.eventDate).toLocaleString('default', { month: 'short' }).toUpperCase()}</span>
                       <span className="text-lg font-bold text-heading leading-none">{new Date(e.eventDate).getDate()}</span>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-heading text-sm">{e.title}</h4>
-                      <p className="text-[10px] text-sub">{e.type} • {e.location}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-bold text-heading text-sm">{e.title}</h4>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          isPast ? 'bg-slate-500/10 text-slate-500' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        }`}>
+                          {isPast ? 'Past' : 'Upcoming'}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-sub">
+                        {e.type}{e.location ? ` • ${e.location}` : ''} • {new Date(e.eventDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                      </p>
+                      {e.description && <p className="text-xs text-sub mt-1 whitespace-pre-line">{e.description}</p>}
+                      {e.createdBy && <p className="text-[10px] text-muted mt-1">Posted by {e.createdBy}</p>}
                     </div>
                   </div>
-                ))}
-              </div>
+                )
+              })}
             </div>
           </div>
         )}

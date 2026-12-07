@@ -5,6 +5,7 @@ import { adminAPI, courseAPI, timetableAPI, syllabusAPI, internalMarkAPI, achiev
 import ChangePassword from '../components/ChangePassword'
 import AdminTimetableTab from '../components/admin/AdminTimetableTab'
 import AdminDepartmentTab from '../components/admin/AdminDepartmentTab'
+import EventsAnnouncementsTab from '../components/EventsAnnouncementsTab'
 import { GraduationCap, Users, Building2, BookOpen, BarChart2, Target, CheckCircle } from 'lucide-react'
 
 // ─────────────────── HARD-CODED DATA ───────────────────
@@ -46,7 +47,7 @@ export default function AdminDashboard() {
   useEffect(() => { loadData() }, [activeTab])
 
   const loadData = async () => {
-    if (activeTab === 'settings') return
+    if (activeTab === 'settings' || activeTab === 'events') return
     setLoading(true)
     try {
       const deptPromise = departments.length === 0 ? structureAPI.getDepartments() : Promise.resolve(null)
@@ -496,7 +497,11 @@ export default function AdminDashboard() {
           )}
 
           {/* ═══════ SETTINGS ═══════ */}
-          {activeTab === 'settings' && (
+          {activeTab === 'events' && (
+          <EventsAnnouncementsTab />
+        )}
+
+        {activeTab === 'settings' && (
             <div className="animate-fade-in">
               <ChangePassword />
             </div>
